@@ -55,6 +55,7 @@ class GpsSource(private val context: Context) {
                         accuracyMeters = if (loc.hasAccuracy()) loc.accuracy.toDouble() else null,
                         altitudeMeters = if (loc.hasAltitude()) loc.altitude else null,
                         tsMillis = loc.time,
+                        elapsedMs = loc.elapsedRealtimeNanos / 1_000_000L,
                     )
                 )
             }
@@ -85,4 +86,5 @@ data class GpsFix(
     val accuracyMeters: Double?,
     val altitudeMeters: Double?,
     val tsMillis: Long,
+    val elapsedMs: Long? = null,
 )

@@ -4,10 +4,14 @@ internal class IdleCycle {
     private var last: String? = null
     private var pool = emptySet<String>()
     private val bag = mutableListOf<String>()
+    private var previousTick: Long? = null
     private var since: Long? = null
     private var playing: String? = null
 
     fun tick(now: Long, speed: Double?, age: Long, blocked: Boolean, enabled: Set<String>): String? {
+        // A suspended projection cannot establish continuous standstill.
+        if (previousTick?.let { now - it > 3000 } == true) stop()
+        previousTick = now
         if (pool != enabled) {
             bag.retainAll(enabled)
             bag.addAll(enabled - pool)

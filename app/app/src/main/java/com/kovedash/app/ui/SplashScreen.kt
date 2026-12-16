@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,8 +32,10 @@ fun SplashScreen(onFinished: () -> Unit) {
 internal fun OpeningVideo(resource: Int, ratio: Float, skippable: Boolean, file: java.io.File? = null, onFinished: () -> Unit) {
     val finish by rememberUpdatedState(onFinished)
     // Includes a short preparation allowance. Never block navigation on a stalled decoder.
-    LaunchedEffect(resource, file) {
-        delay(if (resource == R.raw.opening_phone || resource == R.raw.opening_meter) 6000L else 125000L)
+    val opening = resource == R.raw.opening_phone || resource == R.raw.opening_meter
+    var timeout by remember(resource, file) { mutableLongStateOf(if (opening) 6000L else 10000L) }
+    LaunchedEffect(resource, file, timeout) {
+        delay(timeout)
         finish()
     }
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
@@ -38,7 +43,9 @@ internal fun OpeningVideo(resource: Int, ratio: Float, skippable: Boolean, file:
             modifier = Modifier.aspectRatio(ratio),
             factory = { context ->
                 TextureView(context).apply {
-                    surfaceTextureListener = OpeningPlayer(this, resource, file) { finish() }
+                    surfaceTextureListener = OpeningPlayer(this, resource, file, { duration ->
+                        if (!opening) timeout = duration.toLong() + 5000L
+                    }) { finish() }
                 }
             },
             onRelease = { view ->
@@ -54,6 +61,7 @@ private class OpeningPlayer(
     private val view: TextureView,
     private val resource: Int,
     private val file: java.io.File?,
+    private val prepared: (Int) -> Unit,
     private val finish: () -> Unit,
 ) : TextureView.SurfaceTextureListener {
     private var player: MediaPlayer? = null
@@ -78,7 +86,7 @@ private class OpeningPlayer(
             media.setOnCompletionListener { complete() }
             media.setOnErrorListener { _, _, _ -> complete(); true }
             media.setOnPreparedListener {
-                if (!closed) runCatching { it.start() }.onFailure { complete() }
+                if (!closed) runCatching { prepared(it.duration); it.start() }.onFailure { complete() }
             }
             media.prepareAsync()
         } catch (_: Exception) {

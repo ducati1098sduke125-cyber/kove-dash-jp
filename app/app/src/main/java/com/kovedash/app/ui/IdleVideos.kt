@@ -19,6 +19,7 @@ import com.kovedash.app.AppHost
 import com.kovedash.app.R
 import com.kovedash.app.nav.Navigator
 import com.kovedash.app.service.LinkStatus
+import com.kovedash.app.service.ConnectionPhase
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
@@ -56,7 +57,7 @@ internal object IdleVideos {
             try {
                 meta.setDataSource(temp.path)
                 require(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes")
-                require(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong() in 1L..120000L)
+                require(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong() > 0L)
             } finally { meta.release() }
             check(temp.renameTo(File(dir, "${UUID.randomUUID()}.mp4")))
         } finally { temp.delete() }
@@ -87,6 +88,7 @@ internal fun IdleOverlay() {
     val guidance by IdleVideos.guidance.collectAsState()
     val interaction by IdleVideos.interaction.collectAsState()
     val blocked = guidance || route != null || preview != null || progress?.offCourse == true ||
+        state.phase == ConnectionPhase.ERROR || state.phase == ConnectionPhase.RECONNECTING ||
         state.errorMessage != null || state.showSettings || state.needsPassword ||
         state.wifiLink == LinkStatus.FAILED || state.bleLink == LinkStatus.FAILED
     fun stop() {
@@ -98,7 +100,7 @@ internal fun IdleOverlay() {
         if (!blocked && enabled.isNotEmpty()) {
             while (isActive) {
                 val sample = AppHost.gps.value
-                val age = sample?.let { System.currentTimeMillis() - it.tsMillis } ?: -1L
+                val age = sample?.elapsedMs?.let { SystemClock.elapsedRealtime() - it } ?: -1L
                 current = cycle.tick(SystemClock.elapsedRealtime(), sample?.speedMps, age, false, enabled)
                 delay(100)
             }
@@ -130,7 +132,7 @@ internal fun IdleSettings() {
     }
     val files = remember(IdleVideos.revision.intValue) { IdleVideos.files(ctx) }
     Column(Modifier.padding(horizontal = 16.dp)) {
-        Text("変更は自動保存されます。追加動画は2分以内のMP4を選んでください。")
+        Text("変更は自動保存されます。追加動画はMP4を選んでください。")
         (IdleVideos.defaults.keys.toList() + files).forEachIndexed { index, name ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val standard = name in IdleVideos.defaults

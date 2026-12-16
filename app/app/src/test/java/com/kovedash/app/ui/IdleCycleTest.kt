@@ -14,6 +14,7 @@ class IdleCycleTest {
             val seen = mutableSetOf<String>()
             repeat(8) {
                 assertNull(cycle.tick(time, 0.0, 0, false, pool))
+                assertNull(cycle.tick(time + 2500, 0.0, 0, false, pool))
                 assertNull(cycle.tick(time + 4999, 0.0, 0, false, pool))
                 val id = cycle.tick(time + 5000, 0.0, 0, false, pool)!!
                 assertNotEquals(last, id)
@@ -31,6 +32,7 @@ class IdleCycleTest {
             Triple(0.0, -1L, false), Triple(0.0, 0L, true)).forEachIndexed { i, (speed, age, blocked) ->
             val t = i * 10000L
             assertNull(cycle.tick(t, 0.0, 0, false, pool))
+            assertNull(cycle.tick(t + 2500, 0.0, 0, false, pool))
             assertNotNull(cycle.tick(t + 5000, 0.0, 0, false, pool))
             assertNull(cycle.tick(t + 5100, speed, age, blocked, pool))
         }
