@@ -56,6 +56,8 @@ object AppHost {
 
     fun attach(context: Context) {
         appContext = context.applicationContext
+        com.kovedash.app.net.NavigationHttp.connectivity =
+            context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
         settings = KoveSettings(context.applicationContext).also { s ->
             _state.update { it.copy(savedDashPassword = s.dashPassword, savedSsidPrefix = s.dashSsidPrefix) }
             Navigator.bindRouteOptions(s.routeOptions) { s.routeOptions = it }

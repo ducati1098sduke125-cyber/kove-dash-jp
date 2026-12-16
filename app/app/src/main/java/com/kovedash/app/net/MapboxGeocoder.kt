@@ -4,9 +4,9 @@ package com.kovedash.app.net
 import android.util.Log
 import com.kovedash.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
@@ -42,6 +42,7 @@ object MapboxGeocoder {
         val featureType: String,
         /** Language the suggestion was searched in — [retrieve] must use the same one. */
         val language: String = "en",
+        val resolved: RetrievedFeature? = null,
     )
 
     /** Coordinates + canonical name/context for a chosen Suggestion. */
@@ -52,30 +53,54 @@ object MapboxGeocoder {
         val lat: Double,
     )
 
+    data class SearchResult(
+        val items: List<Suggestion> = emptyList(),
+        val error: String? = null,
+    )
+
     suspend fun suggest(
         query: String,
         sessionToken: String,
         proximity: GpsFix?,
-    ): List<Suggestion> = withContext(Dispatchers.IO) {
-        if (query.length < 2) return@withContext emptyList()
+    ): SearchResult = withContext(Dispatchers.IO) {
+        if (query.length < 2) return@withContext SearchResult()
         val token = BuildConfig.MAPBOX_PUBLIC_TOKEN
-        if (token.isBlank()) {
-            Log.w(TAG, "no MAPBOX_PUBLIC_TOKEN at runtime — search disabled")
-            return@withContext emptyList()
-        }
+        if (token.isBlank()) return@withContext SearchResult(error = "地図の検索用トークンが未設定です")
         val q = URLEncoder.encode(query, "UTF-8")
         val prox = proximity?.let { "&proximity=${it.lon},${it.lat}" } ?: ""
-        // POI first for "where to" intent. address+place+locality+neighborhood+street
-        // cover the rest. Country/region/postcode/district intentionally omitted —
-        // too broad to be navigation targets.
-        val types = "&types=poi,address,place,locality,neighborhood,street"
         val language = languageFor(query)
+        val params = "q=$q&language=$language&limit=8&access_token=$token"
+        val types = "poi,address,place,locality,neighborhood,street,region,district,postcode"
         val url = URL(
-            "https://api.mapbox.com/search/searchbox/v1/suggest" +
-                "?q=$q$prox$types&language=$language&limit=8" +
-                "&session_token=$sessionToken&access_token=$token"
+            "https://api.mapbox.com/search/searchbox/v1/suggest?" +
+                "$params$prox&types=$types&session_token=$sessionToken"
         )
-        httpGet(url, "suggest q='$query'") { parseSuggestions(it, language) } ?: emptyList()
+        val primary = httpGet(url, "suggest") { parseSuggestions(it, language) }
+        if (!primary.isNullOrEmpty()) return@withContext SearchResult(primary)
+
+        // Forward geocoding returns coordinates directly, without a Search Box retrieve.
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        val fallback = httpGet(
+            URL("https://api.mapbox.com/search/geocode/v6/forward?$params"),
+            "forward",
+        ) { body ->
+            val features = JSONObject(body).getJSONArray("features")
+            (0 until features.length()).mapNotNull { i ->
+                val feature = features.optJSONObject(i) ?: return@mapNotNull null
+                val place = parseFeature(feature) ?: return@mapNotNull null
+                val props = feature.getJSONObject("properties")
+                Suggestion(
+                    props.optString("mapbox_id"), place.name, place.context,
+                    props.optString("feature_type"), language, place,
+                )
+            }
+        }
+        when {
+            !fallback.isNullOrEmpty() -> SearchResult(fallback)
+            primary == null || fallback == null ->
+                SearchResult(error = "検索できませんでした。モバイルデータ通信を確認し、タップして再試行してください")
+            else -> SearchResult()
+        }
     }
 
     suspend fun retrieve(
@@ -94,22 +119,21 @@ object MapboxGeocoder {
     }
 
     private fun <T> httpGet(url: URL, tag: String, parse: (String) -> T?): T? {
-        val conn = url.openConnection() as HttpURLConnection
         return try {
-            conn.connectTimeout = 5_000
-            conn.readTimeout = 7_000
-            conn.requestMethod = "GET"
-            val code = conn.responseCode
-            if (code != 200) {
-                Log.w(TAG, "searchbox http $code for $tag")
-                return null
+            NavigationHttp.use(url) { conn ->
+                conn.connectTimeout = 5_000
+                conn.readTimeout = 7_000
+                conn.requestMethod = "GET"
+                val code = conn.responseCode
+                if (code != 200) {
+                    Log.w(TAG, "searchbox http $code for $tag")
+                    return@use null
+                }
+                parse(conn.inputStream.bufferedReader().use { it.readText() })
             }
-            parse(conn.inputStream.bufferedReader().use { it.readText() })
         } catch (t: Throwable) {
-            Log.e(TAG, "searchbox failed for $tag", t)
+            Log.e(TAG, "search failed for $tag: ${t.javaClass.simpleName}")
             null
-        } finally {
-            runCatching { conn.disconnect() }
         }
     }
 
@@ -137,8 +161,7 @@ object MapboxGeocoder {
     }
 
     private fun parseSuggestions(body: String, language: String): List<Suggestion> {
-        val root = runCatching { JSONObject(body) }.getOrNull() ?: return emptyList()
-        val arr = root.optJSONArray("suggestions") ?: return emptyList()
+        val arr = JSONObject(body).getJSONArray("suggestions")
         val out = ArrayList<Suggestion>(arr.length())
         for (i in 0 until arr.length()) {
             val s = arr.optJSONObject(i) ?: continue
@@ -163,7 +186,10 @@ object MapboxGeocoder {
         val root = runCatching { JSONObject(body) }.getOrNull() ?: return null
         val features = root.optJSONArray("features") ?: return null
         if (features.length() == 0) return null
-        val f = features.optJSONObject(0) ?: return null
+        return parseFeature(features.optJSONObject(0) ?: return null)
+    }
+
+    private fun parseFeature(f: JSONObject): RetrievedFeature? {
         val props = f.optJSONObject("properties") ?: return null
         val name = props.optString("name")
         if (name.isBlank()) return null

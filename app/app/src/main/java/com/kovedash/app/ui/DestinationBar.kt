@@ -180,7 +180,11 @@ fun FullscreenSearch(
 ) {
     val gpsFix by AppHost.gps.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
-    var suggestions by remember { mutableStateOf<List<MapboxGeocoder.Suggestion>>(emptyList()) }
+    var attempt by remember { mutableStateOf(0) }
+    val term = query.trim()
+    var result by remember(term, attempt) { mutableStateOf<MapboxGeocoder.SearchResult?>(null) }
+    val suggestions = result?.items.orEmpty()
+    var selectionError by remember(term) { mutableStateOf<String?>(null) }
     var retrieving by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -192,13 +196,11 @@ fun FullscreenSearch(
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
-    LaunchedEffect(query, gpsFix?.lat?.roundToCellKey(), gpsFix?.lon?.roundToCellKey()) {
-        if (query.length < 2) {
-            suggestions = emptyList()
-            return@LaunchedEffect
-        }
-        delay(250)
-        suggestions = MapboxGeocoder.suggest(query, sessionToken, gpsFix)
+    // A new GPS fix must not cancel a pending search while the rider is moving.
+    LaunchedEffect(term, attempt) {
+        if (term.length < 2) return@LaunchedEffect
+        delay(300)
+        result = MapboxGeocoder.suggest(term, sessionToken, gpsFix)
     }
 
     fun select(sug: MapboxGeocoder.Suggestion) {
@@ -206,7 +208,7 @@ fun FullscreenSearch(
         retrieving = true
         focusManager.clearFocus()
         scope.launch {
-            val r = MapboxGeocoder.retrieve(sug.mapboxId, sessionToken, sug.language)
+            val r = sug.resolved ?: MapboxGeocoder.retrieve(sug.mapboxId, sessionToken, sug.language)
             retrieving = false
             if (r != null) {
                 Navigator.previewDestination(
@@ -217,9 +219,9 @@ fun FullscreenSearch(
                     )
                 )
                 onDone()
+            } else {
+                selectionError = "目的地を取得できませんでした。タップして再試行してください"
             }
-            // On retrieve failure we stay on the overlay so the rider can try another
-            // suggestion. The HTTP error already logged via Log.w.
         }
     }
 
@@ -235,6 +237,9 @@ fun FullscreenSearch(
             query = query,
             onQueryChange = { query = it },
             suggestions = suggestions,
+            message = selectionError ?: result?.error
+                ?: if (term.length >= 2 && result == null) "検索中…" else null,
+            onRetry = { selectionError = null; attempt++ },
             retrieving = retrieving,
             listState = listState,
             focusRequester = focusRequester,
@@ -282,6 +287,8 @@ private fun SearchContent(
     query: String,
     onQueryChange: (String) -> Unit,
     suggestions: List<MapboxGeocoder.Suggestion>,
+    message: String?,
+    onRetry: () -> Unit,
     retrieving: Boolean,
     listState: LazyListState,
     focusRequester: FocusRequester,
@@ -316,7 +323,12 @@ private fun SearchContent(
             cursorBrush = SolidColor(AppColors.Blue),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(
-                onSearch = { suggestions.firstOrNull()?.let(onSelect) },
+                onSearch = {
+                    if (!retrieving) {
+                        if (message != null || suggestions.isEmpty()) onRetry()
+                        else onSelect(suggestions.first())
+                    }
+                },
             ),
             decorationBox = { inner ->
                 if (query.isEmpty()) {
@@ -344,7 +356,8 @@ private fun SearchContent(
 
     when {
         retrieving -> SearchMessage("目的地を取得しています…")
-        suggestions.isEmpty() && query.length >= 2 -> SearchMessage("該当する場所がありません")
+        message != null -> Box(Modifier.clickable(enabled = message != "検索中…", onClick = onRetry)) { SearchMessage(message) }
+        suggestions.isEmpty() && query.trim().length >= 2 -> SearchMessage("該当する場所がありません")
         suggestions.isNotEmpty() -> LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             items(suggestions) { sug ->
                 SuggestionRow(
@@ -696,6 +709,3 @@ private val ARRIVAL_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:
 
 private fun arrivalClock(durationSeconds: Double): String =
     LocalTime.now().plusSeconds(durationSeconds.toLong()).format(ARRIVAL_FORMAT)
-
-// Quantize lat/lon to a ~10m grid so trivial GPS jitter doesn't re-fire the geocoder.
-private fun Double.roundToCellKey(): Long = (this * 10_000.0).toLong()

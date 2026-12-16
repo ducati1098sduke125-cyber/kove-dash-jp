@@ -7,7 +7,6 @@ import com.kovedash.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
 import java.net.URL
 
 /**
@@ -97,23 +96,22 @@ object MapboxDirections {
                 "?geometries=geojson&overview=full&steps=true&language=ja" +
                 "&alternatives=$alternatives$exclude&access_token=$token"
         )
-        val conn = url.openConnection() as HttpURLConnection
         try {
-            conn.connectTimeout = 5_000
-            conn.readTimeout = 10_000
-            conn.requestMethod = "GET"
-            val code = conn.responseCode
-            if (code != 200) {
-                Log.w(TAG, "directions http $code")
-                return@withContext emptyList()
+            NavigationHttp.use(url) { conn ->
+                conn.connectTimeout = 5_000
+                conn.readTimeout = 10_000
+                conn.requestMethod = "GET"
+                val code = conn.responseCode
+                if (code != 200) {
+                    Log.w(TAG, "directions http $code")
+                    return@use emptyList<Route>()
+                }
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                parseRoutes(body)
             }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            parseRoutes(body)
         } catch (t: Throwable) {
             Log.e(TAG, "directions failed", t)
             emptyList()
-        } finally {
-            runCatching { conn.disconnect() }
         }
     }
 
