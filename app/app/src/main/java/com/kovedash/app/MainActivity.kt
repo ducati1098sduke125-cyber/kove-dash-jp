@@ -41,6 +41,10 @@ import com.kovedash.app.ui.theme.KoveColors
 import com.kovedash.app.ui.theme.KoveTheme
 
 class MainActivity : ComponentActivity() {
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        com.kovedash.app.ui.IdleVideos.interrupt()
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()

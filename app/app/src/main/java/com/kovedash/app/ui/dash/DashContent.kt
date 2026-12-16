@@ -38,4 +38,5 @@ fun DashContent() {
         DashScreen.MAP -> NavMap(keepAlive = true, autoFollow = true)
         DashScreen.RALLY -> RallyScreen()
     }
+    com.kovedash.app.ui.IdleOverlay()
 }

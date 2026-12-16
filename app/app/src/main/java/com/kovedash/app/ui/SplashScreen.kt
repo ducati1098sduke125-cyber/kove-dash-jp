@@ -26,11 +26,11 @@ fun SplashScreen(onFinished: () -> Unit) {
 }
 
 @Composable
-internal fun OpeningVideo(resource: Int, ratio: Float, skippable: Boolean, onFinished: () -> Unit) {
+internal fun OpeningVideo(resource: Int, ratio: Float, skippable: Boolean, file: java.io.File? = null, onFinished: () -> Unit) {
     val finish by rememberUpdatedState(onFinished)
     // Includes a short preparation allowance. Never block navigation on a stalled decoder.
-    LaunchedEffect(resource) {
-        delay(6000)
+    LaunchedEffect(resource, file) {
+        delay(if (resource == R.raw.opening_phone || resource == R.raw.opening_meter) 6000L else 125000L)
         finish()
     }
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
@@ -38,7 +38,7 @@ internal fun OpeningVideo(resource: Int, ratio: Float, skippable: Boolean, onFin
             modifier = Modifier.aspectRatio(ratio),
             factory = { context ->
                 TextureView(context).apply {
-                    surfaceTextureListener = OpeningPlayer(this, resource) { finish() }
+                    surfaceTextureListener = OpeningPlayer(this, resource, file) { finish() }
                 }
             },
             onRelease = { view ->
@@ -53,6 +53,7 @@ internal fun OpeningVideo(resource: Int, ratio: Float, skippable: Boolean, onFin
 private class OpeningPlayer(
     private val view: TextureView,
     private val resource: Int,
+    private val file: java.io.File?,
     private val finish: () -> Unit,
 ) : TextureView.SurfaceTextureListener {
     private var player: MediaPlayer? = null
@@ -69,7 +70,8 @@ private class OpeningPlayer(
             } finally {
                 surface.release()
             }
-            view.resources.openRawResourceFd(resource).use { fd ->
+            if (file != null) media.setDataSource(file.absolutePath)
+            else view.resources.openRawResourceFd(resource).use { fd ->
                 media.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
             }
             media.setVolume(0f, 0f)

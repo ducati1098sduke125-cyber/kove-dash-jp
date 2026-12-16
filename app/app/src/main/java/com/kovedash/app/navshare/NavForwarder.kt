@@ -43,6 +43,7 @@ object NavForwarder {
     private var routeMaxMeters = -1
 
     fun onUpdate(ctx: Context, update: NavUpdate) {
+        com.kovedash.app.ui.IdleVideos.guidance.value = true
         val phase = AppHost.state.value.phase
         if (phase !in USABLE) {
             Log.i(TAG, "navshare: drop — dash not usable (phase=$phase)")
@@ -84,6 +85,7 @@ object NavForwarder {
     }
 
     fun onEnded(ctx: Context) {
+        com.kovedash.app.ui.IdleVideos.guidance.value = false
         Log.i(TAG, "navshare forward: nav ended → endNavi")
         lastManeuverKey = null
         lastDistBucket = -1

@@ -109,6 +109,9 @@ fun SettingsScreen(
                 )
             }
 
+            GroupLabel("停車時アニメーション")
+            IdleSettings()
+
             GroupLabel("端末情報")
             IdentitySection(state)
 

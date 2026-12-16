@@ -1326,6 +1326,7 @@ class DashService : Service() {
                     // RE = 1 start / 2 pause / 3 end / 4 lap; VIEW_CYCLE_BUTTON_CTRL binds
                     // one to the map-view cycle.
                     val ctrl = MiniJson.number(json, "control_info")?.toIntOrNull()
+                    com.kovedash.app.ui.IdleVideos.interrupt()
                     Log.w(TAG, "*** DASH BUTTON: msg_id=25 control_info=$ctrl → $json")
                     if (ctrl == VIEW_CYCLE_BUTTON_CTRL) {
                         Log.i(TAG, "button $ctrl → cycling dash view")
