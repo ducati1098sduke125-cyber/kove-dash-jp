@@ -15,6 +15,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.github.penfeizhou.animation.io.StreamReader
+import com.github.penfeizhou.animation.webp.decode.ANMFChunk
+import com.github.penfeizhou.animation.webp.decode.WebPParser
+import com.github.penfeizhou.animation.webp.io.WebPReader
 import com.kovedash.app.AppHost
 import com.kovedash.app.R
 import com.kovedash.app.nav.Navigator
@@ -61,10 +65,10 @@ internal object IdleVideos {
             fun dimension(offset: Int) = 1 + (header[offset].toInt() and 255) +
                 ((header[offset+1].toInt() and 255) shl 8) + ((header[offset+2].toInt() and 255) shl 16)
             require(dimension(24) <= 4096 && dimension(27) <= 4096)
-            val test = com.github.penfeizhou.animation.webp.WebPDrawable.fromFile(temp.path)
-            try {
-                require(test.intrinsicWidth > 0 && test.frameSeqDecoder.frameCount > 0)
-            } finally { test.stop() }
+            temp.inputStream().use { input ->
+                val chunks = WebPParser.parse(WebPReader(StreamReader(input)))
+                require(chunks.any { it is ANMFChunk })
+            }
             check(temp.renameTo(File(dir, "${UUID.randomUUID()}.webp")))
         } finally { temp.delete() }
     }

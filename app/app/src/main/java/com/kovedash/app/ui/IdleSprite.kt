@@ -1,6 +1,9 @@
 package com.kovedash.app.ui
 
+import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.util.Log
+import com.kovedash.app.AppHost
 import android.widget.ImageView
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -49,7 +52,17 @@ internal fun IdleSprite(name: String, percent: Int, preview: Boolean, done: () -
             layout(w, h) { child.place(p.left, p.top) }
         },
         factory = { context ->
-            ImageView(context).apply {
+            object : ImageView(context) {
+                private var draws = 0
+                override fun onDraw(canvas: Canvas) {
+                    super.onDraw(canvas)
+                    // Correlate actual view paints with the existing projection fps/stall logs.
+                    if (!preview && ++draws % 24 == 1) {
+                        Log.i("KoveDash", "idle ${AppHost.dashScreen.value} draw=$draws " +
+                            "frame=${webp.frameSeqDecoder.frameIndex} size=${width}x$height")
+                    }
+                }
+            }.apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 webp.setAutoPlay(false)
                 webp.setLoopLimit(if (preview) 0 else 1)
