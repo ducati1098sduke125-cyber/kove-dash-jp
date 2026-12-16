@@ -29,7 +29,8 @@ import com.kovedash.app.nav.Navigator
 import com.kovedash.app.nav.RouteProgress
 import com.kovedash.app.nav.RouteStatus
 import com.kovedash.app.ui.theme.KoveColors
-import com.kovedash.app.ui.theme.KoveFonts
+import androidx.compose.ui.text.font.FontFamily
+import com.kovedash.app.net.MapboxDirections
 import kotlin.math.roundToInt
 
 /**
@@ -37,11 +38,6 @@ import kotlin.math.roundToInt
  * active route is set and a GPS fix has landed). Two sizes:
  *   - [compact] = false: phone-side banner, taller, full instruction text.
  *   - [compact] = true:  dash-side overlay, condensed for 1280×640 with reduced padding.
- *
- * Distance formatting matches what riders read off the dash from muscle memory:
- *   < 1 km    → "N M" rounded to 10 m
- *   < 10 km   → "X.X KM"
- *   ≥ 10 km   → "X KM"
  *
  * Arrow glyph is a plain Unicode character — no asset baking, no SVG. Looks correct on
  * both the phone (font renderer) and the dash via the encoded H.264 frame.
@@ -93,7 +89,7 @@ fun TurnArrow(modifier: Modifier = Modifier) {
         Text(
             text = formatDistance(p.distanceToManeuverMeters),
             color = Color.White,
-            fontFamily = KoveFonts.PressStart2P,
+            fontFamily = FontFamily.SansSerif,
             fontSize = 14.sp,
             letterSpacing = 0.1.sp,
             style = TextStyle(shadow = HUD_SHADOW),
@@ -121,15 +117,15 @@ fun DashTripHud(modifier: Modifier = Modifier) {
         Text(
             text = formatEta(p.etaSeconds),
             color = Color.White,
-            fontFamily = KoveFonts.PressStart2P,
+            fontFamily = FontFamily.SansSerif,
             fontSize = 16.sp,
             letterSpacing = 0.1.sp,
             style = TextStyle(shadow = HUD_SHADOW),
         )
         Text(
-            text = formatTripDistance(p.distanceRemainingMeters),
+            text = formatDistance(p.distanceRemainingMeters),
             color = Color.White,
-            fontFamily = KoveFonts.VT323,
+            fontFamily = FontFamily.SansSerif,
             fontSize = 22.sp,
             style = TextStyle(shadow = HUD_SHADOW),
         )
@@ -152,17 +148,17 @@ fun CourseHud(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.End,
     ) {
         Text(
-            text = "COURSE",
+            text = "コース",
             color = Color(0xFFFF6D00),
-            fontFamily = KoveFonts.PressStart2P,
+            fontFamily = FontFamily.SansSerif,
             fontSize = 10.sp,
             letterSpacing = 0.2.sp,
             style = TextStyle(shadow = HUD_SHADOW),
         )
         Text(
-            text = "${formatTripDistance(p.remainingMeters)} LEFT",
+            text = "残り ${formatDistance(p.remainingMeters)}",
             color = Color.White,
-            fontFamily = KoveFonts.VT323,
+            fontFamily = FontFamily.SansSerif,
             fontSize = 22.sp,
             style = TextStyle(shadow = HUD_SHADOW),
         )
@@ -172,7 +168,7 @@ fun CourseHud(modifier: Modifier = Modifier) {
                 append("${(p.fractionComplete * 100).roundToInt()}%")
             },
             color = KoveColors.Mint,
-            fontFamily = KoveFonts.PressStart2P,
+            fontFamily = FontFamily.SansSerif,
             fontSize = 11.sp,
             style = TextStyle(shadow = HUD_SHADOW),
         )
@@ -199,18 +195,18 @@ fun OffCourseBanner(modifier: Modifier = Modifier) {
         Text(text = "⚠", color = KoveColors.Yellow, fontSize = 30.sp, style = TextStyle(shadow = HUD_SHADOW))
         Box(modifier = Modifier.width(12.dp))
         Text(
-            text = "OFF COURSE",
+            text = "コース外",
             color = KoveColors.Yellow,
-            fontFamily = KoveFonts.PressStart2P,
+            fontFamily = FontFamily.SansSerif,
             fontSize = 18.sp,
             letterSpacing = 0.1.sp,
             style = TextStyle(shadow = HUD_SHADOW),
         )
         Box(modifier = Modifier.weight(1f))
         Text(
-            text = "${formatDistance(dev)} OFF",
+            text = "${formatDistance(dev)} 離れています",
             color = Color.White,
-            fontFamily = KoveFonts.VT323,
+            fontFamily = FontFamily.SansSerif,
             fontSize = 22.sp,
             style = TextStyle(shadow = HUD_SHADOW),
         )
@@ -242,9 +238,9 @@ private fun ReroutingBanner(modifier: Modifier, compact: Boolean) {
         )
         Box(modifier = Modifier.width(10.dp))
         Text(
-            text = "REROUTING…",
+            text = "ルートを再探索中…",
             color = KoveColors.Yellow,
-            fontFamily = KoveFonts.PressStart2P,
+            fontFamily = FontFamily.SansSerif,
             fontSize = (if (compact) 12 else 14).sp,
             letterSpacing = 0.1.sp,
         )
@@ -267,14 +263,14 @@ private fun FullBanner(modifier: Modifier, p: RouteProgress) {
             Text(
                 text = formatDistance(p.distanceToManeuverMeters),
                 color = KoveColors.Yellow,
-                fontFamily = KoveFonts.PressStart2P,
+                fontFamily = FontFamily.SansSerif,
                 fontSize = 14.sp,
                 letterSpacing = 0.1.sp,
             )
             Text(
-                text = p.step.instruction.ifBlank { fallbackInstruction(p.step.type, p.step.modifier) },
+                text = instructionFor(p.step),
                 color = KoveColors.Paper,
-                fontFamily = KoveFonts.VT323,
+                fontFamily = FontFamily.SansSerif,
                 fontSize = 20.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -308,7 +304,7 @@ private fun CompactBanner(modifier: Modifier, p: RouteProgress) {
         Text(
             text = formatDistance(p.distanceToManeuverMeters),
             color = Color.White,
-            fontFamily = KoveFonts.PressStart2P,
+            fontFamily = FontFamily.SansSerif,
             fontSize = 22.sp,
             letterSpacing = 0.1.sp,
             style = TextStyle(shadow = HUD_SHADOW),
@@ -316,9 +312,9 @@ private fun CompactBanner(modifier: Modifier, p: RouteProgress) {
         Box(modifier = Modifier.width(16.dp))
         Text(
             modifier = Modifier.weight(1f),
-            text = p.step.instruction.ifBlank { fallbackInstruction(p.step.type, p.step.modifier) },
+            text = instructionFor(p.step),
             color = Color.White,
-            fontFamily = KoveFonts.VT323,
+            fontFamily = FontFamily.SansSerif,
             fontSize = 30.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -337,14 +333,14 @@ private fun TripReadout(p: RouteProgress, big: Boolean) {
         Text(
             text = formatEta(p.etaSeconds),
             color = KoveColors.Mint,
-            fontFamily = KoveFonts.PressStart2P,
+            fontFamily = FontFamily.SansSerif,
             fontSize = (if (big) 14 else 12).sp,
             letterSpacing = 0.1.sp,
         )
         Text(
-            text = formatTripDistance(p.distanceRemainingMeters),
+            text = formatDistance(p.distanceRemainingMeters),
             color = KoveColors.Paper,
-            fontFamily = KoveFonts.VT323,
+            fontFamily = FontFamily.SansSerif,
             fontSize = (if (big) 18 else 16).sp,
         )
     }
@@ -384,38 +380,52 @@ internal fun arrowFor(type: String, modifier: String?): String = when (type) {
     }
 }
 
-internal fun fallbackInstruction(type: String, modifier: String?): String = when (type) {
-    "arrive" -> "Arrive at destination"
-    "depart" -> "Begin route"
-    else -> buildString {
-        append("Turn")
-        if (modifier != null) append(' ').append(modifier)
+internal fun instructionFor(step: MapboxDirections.Step): String {
+    if (step.instruction.isNotBlank()) return step.instruction
+    val direction = when (step.modifier) {
+        "left" -> "左折"
+        "right" -> "右折"
+        "slight left" -> "斜め左へ"
+        "slight right" -> "斜め右へ"
+        "sharp left" -> "大きく左折"
+        "sharp right" -> "大きく右折"
+        "uturn" -> "Uターン"
+        "straight" -> "直進"
+        else -> ""
     }
+    val action = when (step.type) {
+        "arrive" -> when (step.modifier) {
+            "left" -> "目的地は左側です"
+            "right" -> "目的地は右側です"
+            else -> "目的地に到着"
+        }
+        "depart" -> "出発"
+        "roundabout", "rotary", "roundabout turn" -> "環状交差点に進入"
+        "exit roundabout", "exit rotary" -> "環状交差点を出る"
+        "merge" -> "合流"
+        "fork" -> "分岐"
+        "on ramp" -> "入口へ"
+        "off ramp" -> "出口へ"
+        else -> ""
+    }
+    return listOf(action, if (step.type == "arrive") "" else direction, step.roadName)
+        .filter { it.isNotBlank() }.joinToString("・").ifBlank { "道なりに進む" }
 }
 
 internal fun formatDistance(meters: Double): String {
-    if (meters < 1000) {
-        val rounded = (meters / 10.0).roundToInt() * 10
-        return "$rounded M"
-    }
-    val km = meters / 1000.0
-    return if (km < 10.0) "%.1f KM".format(km) else "${km.roundToInt()} KM"
+    if (meters < 1000) return "${meters.roundToInt()} m"
+    return "%.1f km".format(java.util.Locale.US, meters / 1000.0)
 }
 
-// The dash turn banner appears within this distance of the maneuver.
 private const val TURN_CALLOUT_M = 800.0
 
-/** Estimated time to arrival: "N MIN" under an hour, else "H:MM". */
 internal fun formatEta(seconds: Double): String {
-    val totalMin = (seconds / 60.0).roundToInt()
-    if (totalMin < 60) return "$totalMin MIN"
-    val h = totalMin / 60
-    val m = totalMin % 60
-    return "%d:%02d".format(h, m)
-}
-
-/** Distance remaining to destination, always in kilometers. */
-internal fun formatTripDistance(meters: Double): String {
-    val km = meters / 1000.0
-    return if (km < 10.0) "%.1f KM".format(km) else "${km.roundToInt()} KM"
+    val minutes = (seconds / 60.0).roundToInt().coerceAtLeast(1)
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return when {
+        hours == 0 -> "${rest}分"
+        rest == 0 -> "${hours}時間"
+        else -> "${hours}時間${rest}分"
+    }
 }

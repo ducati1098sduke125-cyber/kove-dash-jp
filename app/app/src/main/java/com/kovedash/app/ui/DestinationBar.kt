@@ -88,7 +88,8 @@ import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
-import kotlin.math.roundToInt
+import com.kovedash.app.ui.dash.formatDistance
+import com.kovedash.app.ui.dash.formatEta
 
 /**
  * The pill floating at the top of the map — Maps' search field, doing double duty as the
@@ -573,7 +574,7 @@ private fun RouteRow(
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
-                text = formatDuration(route.durationSeconds),
+                text = formatEta(route.durationSeconds),
                 color = if (selected) AppColors.BluePressed else AppColors.Ink,
                 fontFamily = AppFonts.Sans,
                 fontWeight = FontWeight.Medium,
@@ -581,7 +582,7 @@ private fun RouteRow(
             )
             Text(
                 text = buildString {
-                    append(formatKm(route.distanceMeters))
+                    append(formatDistance(route.distanceMeters))
                     append(" · ")
                     append(arrivalClock(route.durationSeconds))
                     append(" 着")
@@ -682,24 +683,13 @@ private fun routeNote(
     RouteStatus.Error -> "ルートを取得できませんでした"
     RouteStatus.Active ->
         if (distanceMeters == null || durationSeconds == null) null
-        else "${formatKm(distanceMeters)} · ${formatDuration(durationSeconds)}"
+        else "${formatDistance(distanceMeters)} · ${formatEta(durationSeconds)}"
 }
 
 private fun routeNoteColor(status: RouteStatus): Color = when (status) {
     RouteStatus.Active -> AppColors.Green
     RouteStatus.Error -> AppColors.Red
     else -> AppColors.Ink2
-}
-
-private fun formatKm(meters: Double): String {
-    val km = meters / 1000.0
-    return if (km >= 10) "${km.roundToInt()} km" else "%.1f km".format(km)
-}
-
-private fun formatDuration(seconds: Double): String {
-    val totalMin = (seconds / 60.0).roundToInt().coerceAtLeast(1)
-    if (totalMin < 60) return "$totalMin 分"
-    return "${totalMin / 60} 時間 ${totalMin % 60} 分"
 }
 
 private val ARRIVAL_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")

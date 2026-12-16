@@ -725,7 +725,7 @@ private fun renderPreviewLines(style: Style, preview: RoutePreview?) {
             val at = labelPoint(r.coords) ?: return@mapIndexedNotNull null
             Feature.fromGeometry(at).apply {
                 addNumberProperty(PROP_ROUTE_INDEX, i)
-                addStringProperty("label", formatPreviewDuration(r.durationSeconds))
+                addStringProperty("label", formatEta(r.durationSeconds))
                 addBooleanProperty("sel", i == sel)
             }
         }
@@ -797,11 +797,4 @@ private fun labelPoint(coords: List<Point>): Point? {
     val half = cum.last() / 2
     val i = cum.indexOfFirst { it >= half }.coerceAtLeast(1)
     return coords[i]
-}
-
-/** "45 MIN" / "1 H 05" — the bubble on each preview route. */
-internal fun formatPreviewDuration(seconds: Double): String {
-    val totalMin = (seconds / 60.0).roundToInt().coerceAtLeast(1)
-    if (totalMin < 60) return "$totalMin MIN"
-    return "%d H %02d".format(totalMin / 60, totalMin % 60)
 }

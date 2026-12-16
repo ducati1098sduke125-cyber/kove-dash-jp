@@ -30,19 +30,19 @@ fun PasswordDialog(
     var input by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Dash AP Password") },
+        title = { Text("メーターの Wi-Fi パスワード") },
         text = {
             Column {
                 Text(
-                    "The dash AP password rotates when reset. Enter the current one — " +
-                        "it's saved for next time. The SSID starts with CQKY_.",
+                    "「CQKY_」で始まる Wi-Fi の現在のパスワードを入力してください。" +
+                        "次回からは保存したパスワードを使います。メーターの Wi-Fi をリセットするとパスワードが変わります。",
                     fontFamily = FontFamily.Default,
                 )
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    placeholder = { Text("e.g. 21458957") },
+                    placeholder = { Text("例：21458957") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -52,10 +52,10 @@ fun PasswordDialog(
             Button(
                 onClick = { if (input.isNotBlank()) onSubmit(input.trim()) },
                 shape = RoundedCornerShape(2.dp),
-            ) { Text("Save & connect") }
+            ) { Text("保存して接続") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text("キャンセル") }
         },
         containerColor = Color(0xFF14142a),
         titleContentColor = Color(0xFFF8EE6A),

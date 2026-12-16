@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kovedash.app.net.WeatherSource
 import com.kovedash.app.rally.RallyHost
 import com.kovedash.app.rally.RallyReadout
@@ -143,7 +145,12 @@ private fun OdoPanel(r: RallyReadout, blinkOn: Boolean, modifier: Modifier) {
             verticalAlignment = Alignment.Bottom,
         ) {
             // White while an adjustment holds the count, yellow when it's live.
-            Num(fmt("%.2f", r.odoKm), ODO_NUM, if (r.adjustingKm != null) KoveColors.HotWhite else KoveColors.Yellow)
+            val color = if (r.adjustingKm != null) KoveColors.HotWhite else KoveColors.Yellow
+            OdoValue(
+                fmt("%.2f", r.odoKm),
+                tight(KoveFonts.VT323, ODO_NUM.asSp(), color),
+                Modifier.weight(1f),
+            )
             Spacer(Modifier.width(6.dp))
             Label("km", size = 10.dp, color = KoveColors.Sky, modifier = Modifier.padding(bottom = 6.dp))
         }
@@ -298,6 +305,27 @@ private fun Panel(modifier: Modifier, padH: Dp, padV: Dp, content: @Composable C
 @Composable
 private fun Label(text: String, size: Dp = 11.dp, color: Color = KoveColors.Sky, modifier: Modifier = Modifier) {
     Text(text, modifier = modifier, style = tight(KoveFonts.PressStart2P, size.asSp(), color), maxLines = 1)
+}
+
+/** Measure the formatted value after the row has reserved space for units and labels. */
+@Composable
+internal fun OdoValue(text: String, style: TextStyle, modifier: Modifier) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier, contentAlignment = Alignment.BottomEnd) {
+        var low = 1
+        var high = style.fontSize.value.toInt().coerceAtLeast(1)
+        fun scaled(size: Int) = style.copy(fontSize = size.sp, lineHeight = size.sp)
+        while (low < high) {
+            val mid = (low + high + 1) / 2
+            val size = measurer.measure(text, style = scaled(mid), softWrap = false, maxLines = 1).size
+            if (size.width <= constraints.maxWidth && size.height <= constraints.maxHeight) {
+                low = mid
+            } else {
+                high = mid - 1
+            }
+        }
+        Text(text, style = scaled(low), maxLines = 1, softWrap = false)
+    }
 }
 
 @Composable

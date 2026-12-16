@@ -67,6 +67,7 @@ object MapboxDirections {
         val modifier: String?,
         val distanceMeters: Double,
         val location: Point,
+        val roadName: String = "",
     )
 
     /** Single best route — used for reroutes, where there's no one to pick an alternative. */
@@ -93,7 +94,7 @@ object MapboxDirections {
         val exclude = options.excludeParam()?.let { "&exclude=$it" } ?: ""
         val url = URL(
             "https://api.mapbox.com/directions/v5/mapbox/driving/$coords" +
-                "?geometries=geojson&overview=full&steps=true" +
+                "?geometries=geojson&overview=full&steps=true&language=ja" +
                 "&alternatives=$alternatives$exclude&access_token=$token"
         )
         val conn = url.openConnection() as HttpURLConnection
@@ -181,6 +182,7 @@ object MapboxDirections {
                 val loc = maneuver.optJSONArray("location") ?: continue
                 if (loc.length() < 2) continue
                 out += Step(
+                    roadName = s.optString("name", ""),
                     instruction = maneuver.optString("instruction", ""),
                     type = maneuver.optString("type", "continue"),
                     modifier = maneuver.optString("modifier", "").ifBlank { null },

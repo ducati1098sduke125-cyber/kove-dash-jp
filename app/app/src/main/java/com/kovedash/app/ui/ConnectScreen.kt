@@ -72,7 +72,9 @@ import com.kovedash.app.ui.components.StateDot
 import com.kovedash.app.ui.components.WarningBox
 import com.kovedash.app.ui.dash.NavMap
 import com.kovedash.app.ui.dash.arrowFor
-import com.kovedash.app.ui.dash.fallbackInstruction
+import androidx.compose.ui.text.TextStyle
+import com.kovedash.app.ui.dash.OdoValue
+import com.kovedash.app.ui.dash.instructionFor
 import com.kovedash.app.ui.dash.formatDistance
 import com.kovedash.app.ui.theme.AppColors
 import com.kovedash.app.ui.theme.AppFonts
@@ -558,12 +560,15 @@ private fun RallyControlCard(modifier: Modifier = Modifier) {
         ) {
             RallyKey("ODO")
             Box(Modifier.width(8.dp))
-            Text(
+            OdoValue(
                 text = "%.2f".format(Locale.US, r.odoKm),
-                color = if (r.adjustingKm != null) AppColors.Blue else AppColors.Ink,
-                fontFamily = AppFonts.Mono,
-                fontWeight = FontWeight.Medium,
-                fontSize = 22.sp,
+                style = TextStyle(
+                    color = if (r.adjustingKm != null) AppColors.Blue else AppColors.Ink,
+                    fontFamily = AppFonts.Mono,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 22.sp,
+                ),
+                modifier = Modifier.weight(1f, fill = false),
             )
             Box(Modifier.width(14.dp))
             RallyKey("PART")
@@ -575,7 +580,6 @@ private fun RallyControlCard(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.Medium,
                 fontSize = 17.sp,
             )
-            Spacer(Modifier.weight(1f))
             if (!r.gpsOk) {
                 Text(
                     text = "GPS ロスト",
@@ -720,11 +724,9 @@ private fun ManeuverCard(modifier: Modifier = Modifier) {
                 fontSize = 16.sp,
             )
             Text(
-                text = p.step.instruction.ifBlank {
-                    fallbackInstruction(p.step.type, p.step.modifier)
-                },
+                text = instructionFor(p.step),
                 color = AppColors.Ink2,
-                fontFamily = AppFonts.Sans,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
                 fontSize = 13.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -794,7 +796,7 @@ private fun subtitleFor(state: DashState, screen: DashScreen): String = when (st
     ConnectionPhase.DEVICE_DIALED, ConnectionPhase.READY -> when {
         state.needsWifiActivation && state.wifiLink == LinkStatus.CONNECTING -> "Wi-Fi で一度だけ接続しています"
         state.needsWifiActivation -> "Bluetooth で接続しました"
-        state.liveMode -> "メーターの UP ボタンを長押ししてください"
+        state.liveMode -> "メーターに表示するには、メーターの「UP」ボタンを約2秒間押し続けてください"
         else -> "メーターは標準画面（速度・天気・ナビ）"
     }
     ConnectionPhase.PROJECTING -> "${screen.meterName()}をメーターに表示しています"
