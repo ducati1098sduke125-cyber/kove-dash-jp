@@ -1,68 +1,106 @@
 package com.kovedash.app.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.view.Surface
+import android.view.TextureView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.kovedash.app.R
 import kotlinx.coroutines.delay
 
-/**
- * Cold-start splash: the Rally 450 badge (same art as the launcher icon) fades and zooms in
- * over 3 seconds on a black field, then hands off to the app. Drawn on top of everything so
- * the real UI can boot and auto-connect underneath while this plays.
- *
- * [onFinished] fires once the animation (plus a short hold) completes so the caller can drop
- * the overlay. Meant to run once per process — see the gate in MainActivity.
- */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
-    // Single driver 0f→1f; alpha and scale both read off it so fade and zoom stay locked together.
-    val progress = remember { Animatable(0f) }
+    OpeningVideo(R.raw.opening_phone, 720f / 960f, skippable = true, onFinished = onFinished)
+}
 
-    LaunchedEffect(Unit) {
-        progress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = FADE_MS, easing = LinearOutSlowInEasing),
-        )
-        delay(HOLD_MS)
-        onFinished()
+@Composable
+internal fun OpeningVideo(resource: Int, ratio: Float, skippable: Boolean, onFinished: () -> Unit) {
+    val finish by rememberUpdatedState(onFinished)
+    // Includes a short preparation allowance. Never block navigation on a stalled decoder.
+    LaunchedEffect(resource) {
+        delay(6000)
+        finish()
     }
-
-    val p = progress.value
-    Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            painter = painterResource(R.drawable.splash_logo),
-            contentDescription = null,
-            modifier = Modifier
-                .fillMaxWidth(0.72f)
-                .padding(24.dp)
-                .alpha(p)
-                // Grows past 1.0 so the badge is still visibly pushing forward as it settles.
-                .scale(SCALE_FROM + (SCALE_TO - SCALE_FROM) * p),
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        AndroidView(
+            modifier = Modifier.aspectRatio(ratio),
+            factory = { context ->
+                TextureView(context).apply {
+                    surfaceTextureListener = OpeningPlayer(this, resource) { finish() }
+                }
+            },
+            onRelease = { view ->
+                (view.surfaceTextureListener as? OpeningPlayer)?.release()
+                view.surfaceTextureListener = null
+            },
         )
+        if (skippable) Box(Modifier.fillMaxSize().clickable(onClickLabel = "スキップ") { finish() })
     }
 }
 
-private const val FADE_MS = 3000
-private const val HOLD_MS = 350L
-private const val SCALE_FROM = 0.82f
-private const val SCALE_TO = 1.06f
+private class OpeningPlayer(
+    private val view: TextureView,
+    private val resource: Int,
+    private val finish: () -> Unit,
+) : TextureView.SurfaceTextureListener {
+    private var player: MediaPlayer? = null
+    private var closed = false
+
+    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+        if (closed) return
+        try {
+            val media = MediaPlayer()
+            player = media
+            val surface = Surface(texture)
+            try {
+                media.setSurface(surface)
+            } finally {
+                surface.release()
+            }
+            view.resources.openRawResourceFd(resource).use { fd ->
+                media.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+            }
+            media.setVolume(0f, 0f)
+            media.setOnCompletionListener { complete() }
+            media.setOnErrorListener { _, _, _ -> complete(); true }
+            media.setOnPreparedListener {
+                if (!closed) runCatching { it.start() }.onFailure { complete() }
+            }
+            media.prepareAsync()
+        } catch (_: Exception) {
+            complete()
+        }
+    }
+
+    private fun complete() {
+        if (closed) return
+        release()
+        finish()
+    }
+
+    fun release() {
+        closed = true
+        player?.release()
+        player = null
+    }
+
+    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+        complete()
+        return true
+    }
+
+    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+}
