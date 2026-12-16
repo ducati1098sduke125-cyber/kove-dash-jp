@@ -24,6 +24,7 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: ''
+
       - name: Configure Mapbox
         working-directory: app
         env:
@@ -39,9 +40,32 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon
 
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/kovedash-release.jks"
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+
+          mkdir -p signed-apk
+
+          "$APKSIGNER" sign \
+            --ks "$RUNNER_TEMP/kovedash-release.jks" \
+            --ks-type PKCS12 \
+            --ks-key-alias kovedash \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEYSTORE_PASSWORD \
+            --out signed-apk/KoveDash-JP.apk \
+            app/app/build/outputs/apk/debug/app-debug.apk
+
+          "$APKSIGNER" verify --verbose signed-apk/KoveDash-JP.apk
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: KoveDash-JP
-          path: app/app/build/outputs/apk/debug/*.apk
+          path: signed-apk/KoveDash-JP.apk
           retention-days: 1
