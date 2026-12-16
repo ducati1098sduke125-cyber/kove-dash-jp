@@ -22,7 +22,8 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-
+        with:
+          packages: ''
       - name: Configure Mapbox
         working-directory: app
         env:
