@@ -733,24 +733,31 @@ class DashService : Service() {
     private fun startAmbientTelemetry() {
         telemetryJob?.cancel()
         telemetryJob = scope.launch {
+            WeatherSource.restore(applicationContext)
+            var nextAltitude = 0L
             while (true) {
+                var refreshMs = AMBIENT_REFRESH_MS
                 if (ble.connectionState.value == DashBleClient.State.CONNECTED) {
-                    sendWeatherOnConnect()
-                    delay(1500) // small stagger so weather + altitude don't burst together
-                    sendAltitudeOnConnect()
+                    val loc = lastKnownLocation()
+                    val weather = if (loc == null) WeatherSource.usePrevious()
+                        else WeatherSource.fetchCurrent(loc.first, loc.second)
+                    if (weather == null || weather.stale) refreshMs = 60_000L
+                    if (weather != null) sendWeatherOnConnect(weather)
+                    if (android.os.SystemClock.elapsedRealtime() >= nextAltitude) {
+                        delay(1500)
+                        sendAltitudeOnConnect()
+                        nextAltitude = android.os.SystemClock.elapsedRealtime() + AMBIENT_REFRESH_MS
+                    }
+                } else {
+                    WeatherSource.usePrevious()
+                    refreshMs = 60_000L
                 }
-                delay(AMBIENT_REFRESH_MS)
+                delay(refreshMs)
             }
         }
     }
 
-    /** Fetch current weather for the phone's location and push it to the dash (msg_id 25
-     *  type 11). Best-effort: skips if no location. Resilient to no/thin connectivity —
-     *  [WeatherSource.fetchCurrent] retries and falls back to the last good reading, so the
-     *  widget keeps showing weather (re-pushed each refresh) instead of dropping out. */
-    private suspend fun sendWeatherOnConnect() {
-        val loc = lastKnownLocation() ?: run { Log.i(TAG, "weather: no location — skipping"); return }
-        val w = WeatherSource.fetchCurrent(loc.first, loc.second) ?: return
+    private suspend fun sendWeatherOnConnect(w: WeatherSource.Weather) {
         runCatching {
             // Temperature is sent as the BARE NUMBER: the dash appends its own unit label
             // from the setUnit setting (metric -> "℃"). Proven on-device — we used to send

@@ -8,7 +8,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import java.net.URL
 import kotlin.math.roundToInt
 
@@ -36,10 +39,27 @@ object WeatherSource {
         val stale: Boolean = false,
     )
 
-    // Last successful reading, kept so we can keep feeding the dash when the network drops
-    // out. An `object` singleton, so the cache survives across connects for the app lifetime.
-    @Volatile private var cached: Weather? = null
-    @Volatile private var cachedAtMs: Long = 0L
+    private var prefs: SharedPreferences? = null
+
+    /** Restore only weather values, never the phone's coordinates. Called on the service IO scope. */
+    fun restore(context: Context) {
+        prefs = context.getSharedPreferences("weather", Context.MODE_PRIVATE)
+        usePrevious()
+    }
+
+    fun usePrevious(): Weather? {
+        val saved = prefs?.getString("reading", null)
+        val previous = saved?.let {
+            runCatching {
+                val data = JSONObject(it)
+                val age = System.currentTimeMillis() - data.getLong("time")
+                if (age !in 0L..MAX_STALE_MS) return@runCatching null
+                Weather(data.getInt("temp"), data.getInt("wind"), data.getInt("code"), stale = true)
+            }.getOrNull()
+        }
+        _latest.value = previous
+        return previous
+    }
 
     // The reading last pushed to the dash, for the projected rally screen to show the same.
     private val _latest = MutableStateFlow<Weather?>(null)
@@ -54,20 +74,19 @@ object WeatherSource {
     suspend fun fetchCurrent(lat: Double, lon: Double): Weather? = withContext(Dispatchers.IO) {
         repeat(MAX_ATTEMPTS) { attempt ->
             fetchOnce(lat, lon)?.let { fresh ->
-                cached = fresh
-                cachedAtMs = System.currentTimeMillis()
+                coroutineContext.ensureActive()
+                val data = JSONObject()
+                    .put("time", System.currentTimeMillis())
+                    .put("temp", fresh.tempC)
+                    .put("wind", fresh.windKmh)
+                    .put("code", fresh.dashCode)
+                prefs?.edit()?.putString("reading", data.toString())?.apply()
                 _latest.value = fresh
                 return@withContext fresh
             }
             if (attempt < MAX_ATTEMPTS - 1) delay(RETRY_BACKOFF_MS * (attempt + 1))
         }
-        val c = cached
-        if (c != null && System.currentTimeMillis() - cachedAtMs <= MAX_STALE_MS) {
-            Log.i(TAG, "weather: live fetch failed — serving cached reading (stale)")
-            return@withContext c.copy(stale = true).also { _latest.value = it }
-        }
-        Log.w(TAG, "weather: live fetch failed and no usable cache")
-        null
+        usePrevious()
     }
 
     /** One network attempt. Blocking; call on IO. Null on any failure. */
@@ -76,17 +95,10 @@ object WeatherSource {
             "&current=temperature_2m,weather_code,wind_speed_10m" +
             "&temperature_unit=celsius&wind_speed_unit=kmh"
         return runCatching {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                // Generous timeouts: high-latency links (e.g. satellite) can still land a
-                // reading given a little patience.
-                connectTimeout = 10_000
-                readTimeout = 15_000
-                requestMethod = "GET"
-            }
-            val body = try {
+            val body = NavigationHttp.use(URL(url)) { conn ->
+                conn.connectTimeout = 10_000
+                conn.readTimeout = 15_000
                 conn.inputStream.bufferedReader().use { it.readText() }
-            } finally {
-                conn.disconnect()
             }
             val cur = JSONObject(body).getJSONObject("current")
             Weather(
@@ -94,7 +106,7 @@ object WeatherSource {
                 windKmh = cur.getDouble("wind_speed_10m").roundToInt(),
                 dashCode = wmoToDash(cur.optInt("weather_code", 1)),
             )
-        }.onFailure { Log.w(TAG, "weather fetch attempt failed", it) }.getOrNull()
+        }.onFailure { Log.w(TAG, "weather fetch failed: ${it.javaClass.simpleName}") }.getOrNull()
     }
 
     /**

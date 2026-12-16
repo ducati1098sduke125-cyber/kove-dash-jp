@@ -121,7 +121,8 @@ internal fun RallyScreenContent(r: RallyReadout, weather: WeatherSource.Weather?
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(weatherGlyph(w?.dashCode), style = TextStyle(fontSize = 22.dp.asSp()))
                         Spacer(Modifier.width(6.dp))
-                        Num(w?.tempC?.toString() ?: "--", TILE_NUM)
+                        Num(w?.tempC?.toString() ?: "--", TILE_NUM,
+                            if (w?.stale == true) KoveColors.Yellow else KoveColors.HotWhite)
                         Label("℃", size = 8.dp, color = KoveColors.Sky)
                     }
                 }
