@@ -26,6 +26,7 @@ import java.io.File
 import java.util.UUID
 
 internal object IdleVideos {
+    val status = MutableStateFlow("待機中")
     val guidance = MutableStateFlow(false)
     val interaction = MutableStateFlow(0L)
     fun interrupt() { interaction.value = SystemClock.elapsedRealtimeNanos() }
@@ -68,11 +69,14 @@ internal object IdleVideos {
 private fun IdleClip(name: String, preview: Boolean, done: () -> Unit) {
     val id = IdleVideos.defaults[name]
     val file = if (id == null) File(IdleVideos.dir(LocalContext.current), name) else null
-    key(name) { OpeningVideo(id ?: 0, 2f, preview, file, done) }
+    key(name) {
+        if (id != null) IdleSprite(id, done)
+        else OpeningVideo(0, 2f, preview, file, done)
+    }
 }
 
 @Composable
-internal fun IdleOverlay() {
+internal fun IdleOverlay(screen: com.kovedash.app.DashScreen) {
     val ctx = LocalContext.current
     val enabled = remember(IdleVideos.revision.intValue) {
         val prefs = IdleVideos.prefs(ctx)
@@ -87,21 +91,36 @@ internal fun IdleOverlay() {
     val progress by Navigator.gpxProgress.collectAsState()
     val guidance by IdleVideos.guidance.collectAsState()
     val interaction by IdleVideos.interaction.collectAsState()
-    val blocked = guidance || route != null || preview != null || progress?.offCourse == true ||
+    val reason = when {
+        guidance || route != null -> "ナビ案内中"
+        preview != null -> "ルート確認中"
+        progress?.offCourse == true -> "コース逸脱"
         state.phase == ConnectionPhase.ERROR || state.phase == ConnectionPhase.RECONNECTING ||
-        state.errorMessage != null || state.showSettings || state.needsPassword ||
-        state.wifiLink == LinkStatus.FAILED || state.bleLink == LinkStatus.FAILED
+            state.errorMessage != null || state.needsPassword ||
+            state.wifiLink == LinkStatus.FAILED || state.bleLink == LinkStatus.FAILED -> "接続警告"
+        state.showSettings -> "設定中"
+        enabled.isEmpty() -> "動画なし"
+        else -> null
+    }
+    val blocked = reason != null
     fun stop() {
         current = null
         cycle.stop()
     }
-    LaunchedEffect(interaction, blocked, enabled) {
+    LaunchedEffect(interaction, reason, enabled, screen) {
         stop()
-        if (!blocked && enabled.isNotEmpty()) {
+        if (reason != null) IdleVideos.status.value = reason
+        else {
             while (isActive) {
                 val sample = AppHost.gps.value
                 val age = sample?.elapsedMs?.let { SystemClock.elapsedRealtime() - it } ?: -1L
                 current = cycle.tick(SystemClock.elapsedRealtime(), sample?.speedMps, age, false, enabled)
+                IdleVideos.status.value = when {
+                    age !in 0L..3000L || sample?.speedMps == null -> "速度不明"
+                    sample.speedMps != 0.0 -> "移動検出 (GPS)"
+                    current != null -> "再生中"
+                    else -> "停車待機中"
+                }
                 delay(100)
             }
         }

@@ -399,6 +399,10 @@ private fun ConnectionSheet(
                     showing = state.phase == ConnectionPhase.PROJECTING,
                     onSelect = AppHost::setDashScreen,
                 )
+                if (state.phase == ConnectionPhase.PROJECTING) {
+                    val idle by IdleVideos.status.collectAsState()
+                    Text("停車アニメーション　$idle", color = AppColors.Ink2, fontSize = 12.sp)
+                }
                 Box(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.liveMode) {

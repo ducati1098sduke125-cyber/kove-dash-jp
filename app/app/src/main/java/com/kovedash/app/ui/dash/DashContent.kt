@@ -1,6 +1,10 @@
 // Added by k-tetsuhiro for kove-dash-jp (2026): projected screen switch (map / rally).
 package com.kovedash.app.ui.dash
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,9 +38,13 @@ fun DashContent() {
         opening = false
     }
     val screen by AppHost.dashScreen.collectAsState()
-    when (screen) {
-        DashScreen.MAP -> NavMap(keepAlive = true, autoFollow = true)
-        DashScreen.RALLY -> RallyScreen()
+    Box(Modifier.fillMaxSize()) {
+        when (screen) {
+            DashScreen.MAP -> NavMap(keepAlive = true, autoFollow = true)
+            DashScreen.RALLY -> RallyScreen()
+        }
+        Box(Modifier.matchParentSize().zIndex(1f)) {
+            com.kovedash.app.ui.IdleOverlay(screen)
+        }
     }
-    com.kovedash.app.ui.IdleOverlay()
 }
