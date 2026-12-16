@@ -1,7 +1,8 @@
 package com.kovedash.app.ui
 
 import android.content.Context
-import android.media.MediaMetadataRetriever
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
@@ -14,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.kovedash.app.AppHost
 import com.kovedash.app.R
 import com.kovedash.app.nav.Navigator
@@ -31,16 +31,16 @@ internal object IdleVideos {
     val interaction = MutableStateFlow(0L)
     fun interrupt() { interaction.value = SystemClock.elapsedRealtimeNanos() }
 
-    val defaults = listOf(R.raw.idle_01, R.raw.idle_02, R.raw.idle_03, R.raw.idle_04,
-        R.raw.idle_05, R.raw.idle_06, R.raw.idle_07, R.raw.idle_08)
-        .mapIndexed { i, id -> "idle_0${i+1}" to id }.toMap()
+    val defaults = listOf(R.raw.idle_8539, R.raw.idle_8540, R.raw.idle_8541,
+        R.raw.idle_8542, R.raw.idle_8543).mapIndexed { i, id -> "idle_${8539+i}" to id }.toMap()
+    fun size(ctx: Context) = sizeStep(prefs(ctx).getInt("size", DEFAULT_SIZE).toFloat())
     val revision = mutableIntStateOf(0)
     fun prefs(ctx: Context) = ctx.getSharedPreferences("idle", Context.MODE_PRIVATE)
     fun dir(ctx: Context) = File(ctx.filesDir, "idle")
-    fun files(ctx: Context) = dir(ctx).listFiles().orEmpty().filter { it.extension == "mp4" }
+    fun files(ctx: Context) = dir(ctx).listFiles().orEmpty().filter { it.extension == "webp" }
         .sortedBy { it.lastModified() }.map { it.name }
 
-    fun importVideo(ctx: Context, uri: Uri) {
+    fun importWebP(ctx: Context, uri: Uri) {
         val dir = dir(ctx).apply { mkdirs() }
         val temp = File.createTempFile("import", ".tmp", dir)
         try {
@@ -54,24 +54,19 @@ internal object IdleVideos {
                     }
                 }
             }
-            val meta = MediaMetadataRetriever()
+            val header = ByteArray(30)
+            temp.inputStream().use { java.io.DataInputStream(it).readFully(header) }
+            require(String(header, 0, 4) == "RIFF" && String(header, 8, 8) == "WEBPVP8X")
+            require((header[20].toInt() and 0x12) == 0x12)
+            fun dimension(offset: Int) = 1 + (header[offset].toInt() and 255) +
+                ((header[offset+1].toInt() and 255) shl 8) + ((header[offset+2].toInt() and 255) shl 16)
+            require(dimension(24) <= 4096 && dimension(27) <= 4096)
+            val test = com.github.penfeizhou.animation.webp.WebPDrawable.fromFile(temp.path)
             try {
-                meta.setDataSource(temp.path)
-                require(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes")
-                require(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong() > 0L)
-            } finally { meta.release() }
-            check(temp.renameTo(File(dir, "${UUID.randomUUID()}.mp4")))
+                require(test.intrinsicWidth > 0 && test.frameSeqDecoder.frameCount > 0)
+            } finally { test.stop() }
+            check(temp.renameTo(File(dir, "${UUID.randomUUID()}.webp")))
         } finally { temp.delete() }
-    }
-}
-
-@Composable
-private fun IdleClip(name: String, preview: Boolean, done: () -> Unit) {
-    val id = IdleVideos.defaults[name]
-    val file = if (id == null) File(IdleVideos.dir(LocalContext.current), name) else null
-    key(name) {
-        if (id != null) IdleSprite(id, done)
-        else OpeningVideo(0, 2f, preview, file, done)
     }
 }
 
@@ -91,7 +86,9 @@ internal fun IdleOverlay(screen: com.kovedash.app.DashScreen) {
     val progress by Navigator.gpxProgress.collectAsState()
     val guidance by IdleVideos.guidance.collectAsState()
     val interaction by IdleVideos.interaction.collectAsState()
+    val rally by com.kovedash.app.rally.RallyHost.readout.collectAsState()
     val reason = when {
+        screen == com.kovedash.app.DashScreen.RALLY && !rally.gpsOk -> "GPS LOST"
         guidance || route != null -> "ナビ案内中"
         preview != null -> "ルート確認中"
         progress?.offCourse == true -> "コース逸脱"
@@ -127,7 +124,9 @@ internal fun IdleOverlay(screen: com.kovedash.app.DashScreen) {
     }
     if (fix?.speedMps != 0.0 || blocked) {
         SideEffect { stop() }
-    } else current?.let { IdleClip(it, false) { stop() } }
+    } else current?.let { name ->
+        key(name) { IdleSprite(name, IdleVideos.size(ctx), false) { stop() } }
+    }
 }
 
 @Composable
@@ -135,23 +134,35 @@ internal fun IdleSettings() {
     val ctx = LocalContext.current
     val prefs = remember { IdleVideos.prefs(ctx) }
     val scope = rememberCoroutineScope()
-    var preview by remember { mutableStateOf<String?>(null) }
+    var preview by remember { mutableStateOf(IdleVideos.defaults.keys.first()) }
+    var percent by remember { mutableIntStateOf(IdleVideos.size(ctx)) }
+    fun resize(value: Int) {
+        percent = value
+        prefs.edit().putInt("size", value).apply()
+    }
     var busy by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             busy = true
             try {
-                withContext(Dispatchers.IO) { IdleVideos.importVideo(ctx, uri) }
+                withContext(Dispatchers.IO) { IdleVideos.importWebP(ctx, uri) }
                 IdleVideos.revision.intValue++
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                Toast.makeText(ctx, "動画を追加できませんでした", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, "透過アニメーションWebPを選択してください", Toast.LENGTH_LONG).show()
             } finally { busy = false }
         }
     }
     val files = remember(IdleVideos.revision.intValue) { IdleVideos.files(ctx) }
     Column(Modifier.padding(horizontal = 16.dp)) {
-        Text("変更は自動保存されます。追加動画はMP4を選んでください。")
+        Text("キャラクターの高さ　$percent%")
+        Box(Modifier.fillMaxWidth().aspectRatio(2f).background(Color(0xff243144))) {
+            key(preview) { IdleSprite(preview, percent, true) {} }
+        }
+        Slider(value = percent.toFloat(), onValueChange = { resize(sizeStep(it)) },
+            valueRange = 10f..100f, steps = 17)
+        TextButton(onClick = { resize(DEFAULT_SIZE) }) { Text("初期値（50%）に戻す") }
+        Text("変更は自動保存されます。追加素材は透過アニメーションWebPを選択してください。")
         (IdleVideos.defaults.keys.toList() + files).forEachIndexed { index, name ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val standard = name in IdleVideos.defaults
@@ -163,25 +174,21 @@ internal fun IdleSettings() {
                         IdleVideos.revision.intValue++
                     })
                 } else TextButton(onClick = {
-                    if (File(IdleVideos.dir(ctx), name).delete()) IdleVideos.revision.intValue++
+                    if (File(IdleVideos.dir(ctx), name).delete()) {
+                        if (preview == name) preview = IdleVideos.defaults.keys.first()
+                        IdleVideos.revision.intValue++
+                    }
                 }) { Text("削除") }
             }
         }
         Row {
-            TextButton(enabled = !busy, onClick = { picker.launch(arrayOf("video/mp4")) }) {
-                Text(if (busy) "追加中…" else "動画を追加")
+            TextButton(enabled = !busy, onClick = { picker.launch(arrayOf("image/webp")) }) {
+                Text(if (busy) "追加中…" else "WebPを追加")
             }
             TextButton(onClick = {
-                prefs.edit().clear().apply()
+                prefs.edit().apply { IdleVideos.defaults.keys.forEach { remove(it) } }.apply()
                 IdleVideos.revision.intValue++
-            }) { Text("標準動画を復元") }
-        }
-    }
-    preview?.let { name ->
-        Dialog(onDismissRequest = { preview = null }) {
-            Box(Modifier.fillMaxWidth().aspectRatio(2f)) {
-                IdleClip(name, true) { preview = null }
-            }
+            }) { Text("標準素材を復元") }
         }
     }
 }

@@ -62,6 +62,8 @@ android {
 }
 
 dependencies {
+    implementation("com.github.penfeizhou.android.animation:awebp:3.0.5")
+    implementation("androidx.vectordrawable:vectordrawable-animated:1.1.0")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
