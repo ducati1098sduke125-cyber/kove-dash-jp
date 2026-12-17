@@ -41,6 +41,11 @@ import com.kovedash.app.ui.theme.KoveColors
 import com.kovedash.app.ui.theme.KoveTheme
 
 class MainActivity : ComponentActivity() {
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (com.kovedash.app.ui.DashSwitches.key(this, event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onUserInteraction() {
         super.onUserInteraction()
         com.kovedash.app.ui.IdleVideos.interrupt()
@@ -81,6 +86,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         MapboxOptions.accessToken = BuildConfig.MAPBOX_PUBLIC_TOKEN
         AppHost.attach(this)
+        com.kovedash.app.ui.DashSwitches.load(this)
         AppHost.setProjectionConsentRequester { onResult ->
             pendingProjectionConsentCallback = onResult
             val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager

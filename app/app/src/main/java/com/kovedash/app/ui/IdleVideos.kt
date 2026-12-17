@@ -91,7 +91,9 @@ internal fun IdleOverlay(screen: com.kovedash.app.DashScreen) {
     val guidance by IdleVideos.guidance.collectAsState()
     val interaction by IdleVideos.interaction.collectAsState()
     val rally by com.kovedash.app.rally.RallyHost.readout.collectAsState()
+    val switchMenu by DashSwitches.menu.collectAsState()
     val reason = when {
+        switchMenu.selected != null -> "メニュー操作中"
         screen == com.kovedash.app.DashScreen.RALLY && !rally.gpsOk -> "GPS LOST"
         guidance || route != null -> "ナビ案内中"
         preview != null -> "ルート確認中"

@@ -48,7 +48,11 @@ fun DashContent() {
         Box(Modifier.matchParentSize().zIndex(1f)) {
             val token = mirror
             if (token != null) ParkedMirror.Content(token)
-            else com.kovedash.app.ui.IdleOverlay(screen)
+            else {
+
+                com.kovedash.app.ui.IdleOverlay(screen)
+                com.kovedash.app.ui.SwitchOverlay()
+            }
         }
     }
 }

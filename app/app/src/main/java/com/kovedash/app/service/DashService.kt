@@ -76,6 +76,7 @@ class DashService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        com.kovedash.app.ui.DashSwitches.load(this)
         ensureChannel()
         startInForeground()
         scope.launch(Dispatchers.Main.immediate) { ParkedMirror.monitor(this@DashService) }
@@ -1228,6 +1229,7 @@ class DashService : Service() {
         tcp.inbound.collect { msg ->
             when (msg) {
                 is DashTcpServer.InboundDeviceMessage.Json -> {
+                    if (com.kovedash.app.ui.DashSwitches.wire(this@DashService, "TCP", msg.json)) return@collect
                     Log.i(TAG, "17818 <- JSON: ${msg.json.take(200)}")
                     AppHost.updateState { it.copy(phase = ConnectionPhase.DEVICE_DIALED) }
                 }
@@ -1321,20 +1323,7 @@ class DashService : Service() {
                 // {altitude:17} (a hardcoded sentinel, no real data). Bench-confirmed
                 // 2026-07-16; drop it silently so it doesn't flood the log.
                 if (msgId == 25 && msgType == 17) return@collect
-                if (msgId == 25 && msgType == 1 && msgSource == 1) {
-                    // Physical dash buttons don't forward to the phone on this firmware
-                    // (bench-confirmed 2026-07-16 — no presses ever produced this frame).
-                    // Kept in case a firmware update starts forwarding: control_info per
-                    // RE = 1 start / 2 pause / 3 end / 4 lap; VIEW_CYCLE_BUTTON_CTRL binds
-                    // one to the map-view cycle.
-                    val ctrl = MiniJson.number(json, "control_info")?.toIntOrNull()
-                    com.kovedash.app.ui.IdleVideos.interrupt()
-                    Log.w(TAG, "*** DASH BUTTON: msg_id=25 control_info=$ctrl → $json")
-                    if (ctrl == VIEW_CYCLE_BUTTON_CTRL) {
-                        Log.i(TAG, "button $ctrl → cycling dash view")
-                        AppHost.cycleDashView()
-                    }
-                } else {
+                if (!com.kovedash.app.ui.DashSwitches.wire(this@DashService, "BLE", json)) {
                     Log.i(TAG, "dash → inbound msg_id=$msgId type=$msgType src=$msgSource: $json")
                 }
                 return@collect
@@ -1751,9 +1740,6 @@ class DashService : Service() {
         private const val ACTIVATION_RELINK_MAX = 5              // cold-loss retries before giving up
         const val BATTERY_WARN_THRESHOLD = 20
         const val BATTERY_ABORT_THRESHOLD = 10
-        // Which dash-button control_info cycles the map view. 4 = "lap" per the RE docs —
-        // a guess pending the bench test that confirms which buttons actually reach us.
-        const val VIEW_CYCLE_BUTTON_CTRL = 4
         // Hard ceiling on the supervisor's retry loop. After this many ms of failed
         // reconnect, the service auto-stops to clear the foreground notification, the
         // Wi-Fi consent re-prompt loop, and the BLE scanning drain.

@@ -109,6 +109,9 @@ fun SettingsScreen(
                 )
             }
 
+            GroupLabel("ハンドルスイッチ")
+            SwitchSettings()
+
             GroupLabel("停車時アニメーション")
             IdleSettings()
 
