@@ -400,6 +400,7 @@ private fun ConnectionSheet(
                     onSelect = AppHost::setDashScreen,
                 )
                 if (state.phase == ConnectionPhase.PROJECTING) {
+                    MirrorControl()
                     val idle by IdleVideos.status.collectAsState()
                     Text("停車アニメーション　$idle", color = AppColors.Ink2, fontSize = 12.sp)
                 }

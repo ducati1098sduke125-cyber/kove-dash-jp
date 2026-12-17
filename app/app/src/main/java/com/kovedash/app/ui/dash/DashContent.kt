@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.kovedash.app.project.ParkedMirror
 import com.kovedash.app.R
 import com.kovedash.app.ui.OpeningVideo
 import com.kovedash.app.AppHost
@@ -37,6 +38,7 @@ fun DashContent() {
         }
         opening = false
     }
+    val mirror by ParkedMirror.active.collectAsState()
     val screen by AppHost.dashScreen.collectAsState()
     Box(Modifier.fillMaxSize()) {
         when (screen) {
@@ -44,7 +46,9 @@ fun DashContent() {
             DashScreen.RALLY -> RallyScreen()
         }
         Box(Modifier.matchParentSize().zIndex(1f)) {
-            com.kovedash.app.ui.IdleOverlay(screen)
+            val token = mirror
+            if (token != null) ParkedMirror.Content(token)
+            else com.kovedash.app.ui.IdleOverlay(screen)
         }
     }
 }

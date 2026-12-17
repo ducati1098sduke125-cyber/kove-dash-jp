@@ -15,6 +15,7 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.app.PendingIntent
 import android.media.projection.MediaProjection
+import com.kovedash.app.project.ParkedMirror
 import android.media.projection.MediaProjectionManager
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
@@ -77,6 +78,7 @@ class DashService : Service() {
         super.onCreate()
         ensureChannel()
         startInForeground()
+        scope.launch(Dispatchers.Main.immediate) { ParkedMirror.monitor(this@DashService) }
         wifi = DashWifi(applicationContext)
         ble = DashBleClient(applicationContext, scope)
         tcp = DashTcpServer(scope)
@@ -1542,73 +1544,33 @@ class DashService : Service() {
 
     private fun armProjection() = runProjectLive()
 
-    /**
-     * Promote the foreground service to `mediaProjection` FGS type with the freshly
-     * granted consent, instantiate MediaProjection, register the mandatory onStop
-     * callback (Android 14+ throws from createVirtualDisplay if absent), then hand
-     * the MP to LiveProjectionSession which creates a sleep-immune VirtualDisplay.
-     *
-     * Order matters: per Android 14+ rules, [startForeground] with the mediaProjection
-     * FGS type must happen BEFORE [MediaProjectionManager.getMediaProjection]; the
-     * system rejects the projection token otherwise.
-     */
+    // This consent is used only for the phone overlay. The regular meter
+    // Presentation already has a DisplayManager virtual display.
     private fun runProjectLiveWithConsent(resultCode: Int, data: Intent) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val notif = buildNotification("KoveDash · projecting", "streaming to dash · 15456 TCP")
-            runCatching {
-                startForeground(
-                    NOTIF_ID,
-                    notif,
+        if (resultCode != android.app.Activity.RESULT_OK || ParkedMirror.active.value != null ||
+            !ParkedMirror.check(this)) return
+        fun restore() {
+            if (Build.VERSION.SDK_INT >= 29) runCatching {
+                startForeground(NOTIF_ID, buildNotification("KoveDash", "メーター表示中"),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            }
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIF_ID, buildNotification("KoveDash", "停車時ミラーリング中"),
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-                )
-            }.onFailure {
-                Log.e(TAG, "startForeground(mediaProjection) failed", it)
-                AppHost.updateState {
-                    it.copy(
-                        phase = ConnectionPhase.ERROR,
-                        errorMessage = "Could not promote service to mediaProjection. Re-tap Project Live.",
-                        liveMode = false,
-                        projectionWaitingForUp = false,
-                    )
-                }
-                return
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             }
+            val manager = getSystemService(MediaProjectionManager::class.java)
+            val token = requireNotNull(manager?.getMediaProjection(resultCode, data))
+            ParkedMirror.begin(this, token, ::restore)
+        } catch (e: Exception) {
+            restore()
+            Log.w(TAG, "Screen sharing unavailable", e)
+            android.widget.Toast.makeText(this, "画面を共有できませんでした", android.widget.Toast.LENGTH_LONG).show()
         }
-
-        val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
-        if (mpm == null) {
-            Log.e(TAG, "MediaProjectionManager null — bailing")
-            return
-        }
-        val mp = runCatching { mpm.getMediaProjection(resultCode, data) }
-            .onFailure { Log.e(TAG, "getMediaProjection threw", it) }
-            .getOrNull()
-        if (mp == null) {
-            AppHost.updateState {
-                it.copy(
-                    phase = ConnectionPhase.ERROR,
-                    errorMessage = "Could not obtain MediaProjection. Re-tap Project Live.",
-                    liveMode = false,
-                    projectionWaitingForUp = false,
-                )
-            }
-            return
-        }
-        // Register before any createVirtualDisplay call. Handler on main looper so
-        // the callback runs on a thread that's safe to call Surface / View teardown
-        // from. Old `mediaProjection` instances (if any) are released first.
-        mediaProjection?.unregisterCallback(mediaProjectionCallback)
-        runCatching { mediaProjection?.stop() }
-        mediaProjection = mp
-        mp.registerCallback(mediaProjectionCallback, Handler(Looper.getMainLooper()))
-
-        acquireProjectionWakeLock()
-        AppHost.updateState {
-            it.copy(phase = ConnectionPhase.PROJECTING, projectionWaitingForUp = true, liveMode = true)
-        }
-        liveProjection.start(mediaProjection = mp)
     }
 
     /**
@@ -1657,6 +1619,7 @@ class DashService : Service() {
     }
 
     override fun onDestroy() {
+        ParkedMirror.stop()
         runCatching { unregisterReceiver(wifiStateReceiver) }
         runCatching { liveProjection.stop() }
         runCatching { projection.stop() }
