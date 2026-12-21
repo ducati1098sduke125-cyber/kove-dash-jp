@@ -461,6 +461,7 @@ class DashBleClient(
     /** Fan-out for an inbound notification: publish to the flow, and — for ffe2 — log any
      *  dash retransmit request (which we intentionally do NOT answer; see below). */
     private fun onInbound(uuid: UUID, data: ByteArray) {
+        com.kovedash.app.ui.switchTrace.packet("BLE", data)
         val copy = data.copyOf()
         scope.launch { _notify.emit(NotifyEvent(uuid, copy)) }
         if (uuid == NOTIFY_UUID) scope.launch { handleResendRequest(copy) }

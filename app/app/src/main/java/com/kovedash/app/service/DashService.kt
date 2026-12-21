@@ -83,6 +83,9 @@ class DashService : Service() {
         wifi = DashWifi(applicationContext)
         ble = DashBleClient(applicationContext, scope)
         tcp = DashTcpServer(scope)
+        // Subscribe once, including when Wi-Fi joins an already active BLE session.
+        scope.launch { collectBleNotifies() }
+        scope.launch { collectInboundDeviceMessages() }
         projection = ProjectionSession(applicationContext, scope)
         liveProjection = LiveProjectionSession(applicationContext, scope) {
             DashContent()
@@ -1002,7 +1005,6 @@ class DashService : Service() {
         tcp.startDeviceListener()
         tcp.startHeartbeatListener()
         tcp.startAuxListeners()
-        scope.launch { collectInboundDeviceMessages() }
         scope.launch { sendDevice17818Heartbeat() }
         Log.i(TAG, "runConnect: TCP listeners on 17818/15457/18888/19000 up, heartbeat sender armed")
 
@@ -1027,7 +1029,6 @@ class DashService : Service() {
             ble.connectedDeviceAddress?.let { if (it != settings.dashMac) { settings.dashMac = it; Log.i(TAG, "learned dash MAC $it") } }
             Log.i(TAG, "runConnect: BLE connected")
             AppHost.updateState { it.copy(phase = ConnectionPhase.BLE_READY) }
-            scope.launch { collectBleNotifies() }
             armLinkSupervisor()
             runHandshake()
         } else {
@@ -1231,9 +1232,10 @@ class DashService : Service() {
                 is DashTcpServer.InboundDeviceMessage.Json -> {
                     if (com.kovedash.app.ui.DashSwitches.wire(this@DashService, "TCP", msg.json)) return@collect
                     Log.i(TAG, "17818 <- JSON: ${msg.json.take(200)}")
-                    AppHost.updateState { it.copy(phase = ConnectionPhase.DEVICE_DIALED) }
+                    AppHost.updateState { it.copy(phase = it.phase.afterDeviceMessage()) }
                 }
                 is DashTcpServer.InboundDeviceMessage.Binary -> {
+                    if (msg.type == 2 && msg.sub == 1 && msg.payload.isEmpty()) return@collect
                     Log.i(TAG, "17818 <- bin type=${msg.type} sub=${msg.sub} len=${msg.payload.size}")
                     if (msg.type == 0x01 && !firedPostFirmware && msg.payload.size >= 8) {
                         firedPostFirmware = true
@@ -1252,10 +1254,10 @@ class DashService : Service() {
                     // Treating payload bytes as UTF-8 is fine for these — the OEM does the same.
                     val s = String(msg.payload, Charsets.UTF_8).trimEnd('\u0000').ifBlank { null }
                     when (msg.sub) {
-                        5 -> it.copy(phase = ConnectionPhase.DEVICE_DIALED, firmware = s)
-                        11 -> it.copy(phase = ConnectionPhase.DEVICE_DIALED, mac = s)
-                        13 -> it.copy(phase = ConnectionPhase.DEVICE_DIALED, deviceType = s)
-                        else -> it.copy(phase = ConnectionPhase.DEVICE_DIALED)
+                        5 -> it.copy(phase = it.phase.afterDeviceMessage(), firmware = s)
+                        11 -> it.copy(phase = it.phase.afterDeviceMessage(), mac = s)
+                        13 -> it.copy(phase = it.phase.afterDeviceMessage(), deviceType = s)
+                        else -> it.copy(phase = it.phase.afterDeviceMessage())
                     }
                     }
                 }
@@ -1302,7 +1304,7 @@ class DashService : Service() {
 
     private suspend fun collectBleNotifies() {
         ble.notify.collect { event ->
-            com.kovedash.app.ui.switchTrace.packet("BLE", event.bytes)
+            com.kovedash.app.ui.switchTrace.log("BLE delivered")
             val text = String(event.bytes, Charsets.UTF_8)
             // Self-synchronizing parse — find the JSON object boundaries; framing bytes
             // (0xFE, seq, 0xFF, CRC nibbles) decode to non-ASCII and live outside the

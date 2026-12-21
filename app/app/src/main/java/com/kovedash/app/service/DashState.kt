@@ -63,3 +63,8 @@ data class DashState(
     val savedSsidPrefix: String = "CQKY_",
     val gpxCourseName: String? = null,
 )
+
+// Control-channel traffic can arrive throughout projection or while waiting for UP.
+// The video session owns PROJECTING and READY transitions.
+internal fun ConnectionPhase.afterDeviceMessage(): ConnectionPhase =
+    if (this == ConnectionPhase.TCP_LISTENING) ConnectionPhase.DEVICE_DIALED else this
