@@ -18,6 +18,15 @@ internal fun SwitchDiagnostic() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(switchTrace.elapsed() != null) }
+    // BACK can end projection before the 30-second trace finishes.
+    if (running) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        DisposableEffect(view) {
+            val previous = view.keepScreenOn
+            view.keepScreenOn = true
+            onDispose { view.keepScreenOn = previous }
+        }
+    }
     var prompt by remember { mutableStateOf("") }
     var summary by remember { mutableStateOf(switchTrace.summary()) }
     var result by remember { mutableStateOf("") }

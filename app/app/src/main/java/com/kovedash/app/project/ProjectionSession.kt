@@ -42,8 +42,7 @@ class ProjectionSession(
 
     /**
      * Fired once when the dash actually dials in on 15456 (the stream is going live). Lets the
-     * owner defer PROJECTING/dim until there's really a stream — otherwise the UI darkens on the
-     * mere intent to project even if the dash never connects (the easter-egg "black screen" bug).
+     * owner defer PROJECTING until the stream starts.
      */
     var onStarted: (() -> Unit)? = null
 

@@ -159,30 +159,14 @@ private fun App() {
         Surface(modifier = Modifier.fillMaxSize().background(KoveColors.Void).safeDrawingPadding()) {
             val state by AppHost.state.collectAsStateWithLifecycle()
 
-            // Keep the pipeline alive while projecting. A VirtualDisplay borrows the
-            // internal display's vsync; if the panel dozes, SurfaceFlinger stops
-            // compositing our Presentation, the encoder starves, and the dash decoder
-            // drops us. FLAG_KEEP_SCREEN_ON holds the display in STATE_ON so vsync keeps
-            // flowing; forcing brightness to OFF makes the panel look dark and saves the
-            // backlight without ever leaving STATE_ON. Net effect: the phone appears off
-            // in your pocket but the dash keeps rendering. Cleared when projection ends.
-            val context = LocalContext.current
-            val projecting = state.phase == ConnectionPhase.PROJECTING
-            DisposableEffect(projecting) {
-                val window = (context as? android.app.Activity)?.window
-                if (projecting && window != null) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    window.attributes = window.attributes.apply {
-                        screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF
-                    }
-                }
-                onDispose {
-                    if (window != null) {
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        window.attributes = window.attributes.apply {
-                            screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                        }
-                    }
+            // Keep vsync alive for projection. Android owns brightness.
+            val window = (LocalContext.current as? android.app.Activity)?.window
+            if (window != null && state.phase == ConnectionPhase.PROJECTING) {
+                DisposableEffect(window) {
+                    val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    val alreadySet = (window.attributes.flags and flag) != 0
+                    if (!alreadySet) window.addFlags(flag)
+                    onDispose { if (!alreadySet) window.clearFlags(flag) }
                 }
             }
             // Search overlay state lives here at the app level so FullscreenSearch can

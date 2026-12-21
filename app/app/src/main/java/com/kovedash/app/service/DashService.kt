@@ -96,9 +96,7 @@ class DashService : Service() {
         // Without these callbacks the phase sits at PROJECTING forever after a drop,
         // the notification lies, and the 8h wake lock burns the battery.
         // Projection is auto-armed at READY (the 15456 listener is open, waiting), but
-        // the phase only flips to PROJECTING — darkening the screen + taking the wake
-        // lock — when the dash actually dials in after the rider's UP long-press. On a
-        // drop the listener re-arms and we fall back to READY, screen normal.
+        // the wake lock is taken only after dial-in. A drop returns us to READY.
         liveProjection.onStreaming = { streaming ->
             if (streaming) {
                 acquireProjectionWakeLock()
@@ -1406,9 +1404,7 @@ class DashService : Service() {
             }
         }
         acquireProjectionWakeLock()
-        // Do NOT flip to PROJECTING here — that's what darkens the panel. Only show a waiting
-        // state; we go PROJECTING (and let MainActivity dim) from onStarted, once the dash has
-        // actually dialed in and the clip is streaming. This kills the "tap → black screen" bug.
+        // Wait for onStarted before showing PROJECTING and keeping the screen awake.
         AppHost.updateState { it.copy(liveMode = true, projectionWaitingForUp = true) }
         projection.onStarted = {
             Log.i(TAG, "easter egg: dash dialed in on 15456 — streaming now; screen dims")
