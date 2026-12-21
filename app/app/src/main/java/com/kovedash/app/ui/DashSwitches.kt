@@ -73,6 +73,9 @@ internal object DashSwitches {
 
     fun key(ctx: Context, event: KeyEvent): Boolean {
         val device = event.device ?: return false
+        if (switchTrace.elapsed() != null && !device.isVirtual && event.action == KeyEvent.ACTION_DOWN && !event.isPrintingKey) {
+            switchTrace.log("ANDROID key=${event.keyCode} repeat=${event.repeatCount}")
+        }
         if (device.isVirtual || (Build.VERSION.SDK_INT >= 29 && !device.isExternal)) return false
         val code = event.keyCode
         if (code == KeyEvent.KEYCODE_BACK && Build.VERSION.SDK_INT < 29) return false

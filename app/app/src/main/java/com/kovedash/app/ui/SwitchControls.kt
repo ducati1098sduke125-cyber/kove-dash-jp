@@ -28,6 +28,7 @@ internal fun SwitchSettings() {
     val state by AppHost.state.collectAsState()
     DisposableEffect(Unit) { onDispose { DashSwitches.learn(null) } }
     Column(Modifier.padding(horizontal = 16.dp)) {
+        SwitchDiagnostic()
         Text("安全に駐車して「登録」をタップし、15秒以内に対応するボタンを短く押してください。同じ信号は新しい割り当てに移ります。", color = AppColors.Ink2, fontSize = 13.sp)
         Text("最終受信　$signal", color = AppColors.Ink)
         if (diagnostic.isNotEmpty()) Text(diagnostic, color = AppColors.Ink2, fontSize = 12.sp)

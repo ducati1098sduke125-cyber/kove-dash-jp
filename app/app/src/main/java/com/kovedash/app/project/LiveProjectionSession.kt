@@ -106,9 +106,11 @@ class LiveProjectionSession(
                         val ok = runCatching {
                             sendHandshake(s.getOutputStream(), width, height)
                             Log.i(TAG, "15456 handshake sent (69B); starting live encoder")
+                            com.kovedash.app.ui.switchTrace.log("PROJECTION connected")
                             onStreaming?.invoke(true)
                             runEncoderPipeline(s, width, height, mediaProjection)
                         }
+                        com.kovedash.app.ui.switchTrace.log("PROJECTION ended ${ok.exceptionOrNull()?.javaClass?.simpleName ?: "closed"}")
                         releaseConnection()
                         if (ok.isFailure) {
                             val cause = ok.exceptionOrNull()
@@ -326,6 +328,7 @@ class LiveProjectionSession(
                         out.flush()
                     }.isSuccess
                     if (!writeOk) {
+                        com.kovedash.app.ui.switchTrace.log("PROJECTION write failure")
                         Log.e(TAG, "socket write failed at frame $frameCount, stopping drain")
                         return
                     }

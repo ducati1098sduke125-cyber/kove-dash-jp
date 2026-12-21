@@ -1302,6 +1302,7 @@ class DashService : Service() {
 
     private suspend fun collectBleNotifies() {
         ble.notify.collect { event ->
+            com.kovedash.app.ui.switchTrace.packet("BLE", event.bytes)
             val text = String(event.bytes, Charsets.UTF_8)
             // Self-synchronizing parse — find the JSON object boundaries; framing bytes
             // (0xFE, seq, 0xFF, CRC nibbles) decode to non-ASCII and live outside the

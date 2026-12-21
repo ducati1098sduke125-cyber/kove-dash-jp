@@ -153,11 +153,13 @@ class DashTcpServer(private val scope: CoroutineScope) {
                 if (!readFully(input, body, 0, len)) return
                 val tail = input.read()
                 if (tail != 0xFF) return
+                com.kovedash.app.ui.switchTrace.packet("TCP17818 JSON", body)
                 _inbound.emit(InboundDeviceMessage.Json(String(body, Charsets.UTF_8)))
             } else {
                 if (len < 0 || len > MAX_BINARY_BODY) return
                 val body = ByteArray(len)
                 if (!readFully(input, body, 0, len)) return
+                com.kovedash.app.ui.switchTrace.packet("TCP17818 type=$t sub=$s", body)
                 _inbound.emit(InboundDeviceMessage.Binary(t, s, body))
             }
         }
@@ -192,7 +194,12 @@ class DashTcpServer(private val scope: CoroutineScope) {
         }
         try {
             val scratch = ByteArray(64)
-            while (input.read(scratch) >= 0) yield()
+            while (true) {
+                val size = input.read(scratch)
+                if (size < 0) break
+                com.kovedash.app.ui.switchTrace.packet("TCP15457", scratch, size)
+                yield()
+            }
         } finally {
             pingJob.cancel()
         }
