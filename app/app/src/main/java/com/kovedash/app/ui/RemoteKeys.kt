@@ -17,33 +17,79 @@ internal object RemoteKeys {
     val buttons = listOf("＋", "中央", "－")
     val choices = listOf("メニュー ▲", "メニュー・決定", "メニュー ▼", "戻る") +
         MenuAction.entries.map { it.label }
-    private val keys = listOf(SwitchKey.UP, SwitchKey.SET, SwitchKey.DOWN, SwitchKey.BACK)
+    private val keys = remoteSwitches
     private val accepted = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
         KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_HEADSETHOOK,
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER,
-        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
+        KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
+    private val playback = setOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
+        KeyEvent.KEYCODE_MEDIA_PAUSE)
     var waiting by mutableStateOf(-1)
     var status by mutableStateOf("")
     var revision by mutableStateOf(0)
-    private val held = mutableSetOf<Pair<Int, Int>>()
+    var testing by mutableStateOf(false)
+    var demo by mutableStateOf(SwitchMenu())
+    var received by mutableStateOf("")
+    private var count = 0
+    private val held = mutableMapOf<Pair<Int, Int>, RemotePress?>()
+    fun cancel() {
+        held.clear()
+        waiting = -1
+        demo = SwitchMenu()
+    }
+
     fun prefs(ctx: Context) = ctx.getSharedPreferences("bt13", Context.MODE_PRIVATE)
+
+    private fun execute(press: RemotePress, action: Int, long: Boolean) {
+        val state = AppHost.state.value
+        if (state.showSettings && testing) {
+            val (next, result) = testMenu(demo, action)
+            demo = next
+            val kind = if (long) "長押し" else "短押し"
+            status = "${buttons[press.slot]} $kind → ${result?.label ?: choices[action]}"
+        } else if (!press.testing && !state.showSettings && state.phase == ConnectionPhase.PROJECTING &&
+            !state.needsPassword && DashSwitches.learning.value == null) {
+            DashSwitches.press(keys.getOrElse(action) { SwitchKey.SET },
+                MenuAction.entries.getOrNull(action - keys.size))
+        }
+    }
 
     fun handle(ctx: Context, e: KeyEvent): Boolean {
         val id = e.deviceId to e.keyCode
-        if (e.action == KeyEvent.ACTION_UP) return held.remove(id)
-        if (e.action != KeyEvent.ACTION_DOWN || e.keyCode !in accepted) return false
-        if (e.repeatCount > 0) return id in held
+        if (e.action == KeyEvent.ACTION_UP) {
+            if (!held.containsKey(id)) return false
+            val press = held.remove(id) ?: return true
+            if (press.down == e.downTime) {
+                press.finish(e.eventTime, e.isCanceled, testing)?.let {
+                    execute(press, it, e.eventTime - press.down >= HOLD_MS)
+                }
+            }
+            return true
+        }
+        if (e.action != KeyEvent.ACTION_DOWN) return false
+        if (e.repeatCount > 0) return held.containsKey(id)
         held.remove(id)
         val device = e.device ?: return false
-        if (device.isVirtual || (if (Build.VERSION.SDK_INT >= 29) !device.isExternal
-            else !device.name.contains("BT13", ignoreCase = true))) return false
+        val external = !device.isVirtual && (if (Build.VERSION.SDK_INT >= 29) device.isExternal
+            else device.name.contains("BT13", ignoreCase = true))
         val state = AppHost.state.value
+        if (state.showSettings && testing && e.keyCode in accepted) {
+            val source = if (external) device.name else "外部機器として識別不可"
+            received = "#${++count}  $source · ${KeyEvent.keyCodeToString(e.keyCode)}"
+        }
+        if (!external) return false
+        if (e.keyCode !in accepted || DashSwitches.learning.value != null) return false
         val p = prefs(ctx)
         val signal = device.descriptor + "/" + e.keyCode
-        val slot = buttons.indices.firstOrNull { p.getString("key$it", null) == signal }
+        // Some remotes alternate PLAY and PAUSE instead of sending PLAY_PAUSE.
+        fun registered(i: Int) = p.getString("key$i", null)
+        val slot = buttons.indices.firstOrNull { registered(it) == signal }
+            ?: if (e.keyCode in playback) buttons.indices.firstOrNull { i ->
+                playback.any { code -> registered(i) == device.descriptor + "/" + code }
+            } else null
         val label = device.name + " · " + KeyEvent.keyCodeToString(e.keyCode).removePrefix("KEYCODE_")
-        if (state.showSettings && waiting >= 0) {
+        if (state.showSettings && testing && waiting >= 0) {
             val target = waiting
             waiting = -1
             if (slot != null && slot != target) {
@@ -53,18 +99,24 @@ internal object RemoteKeys {
                 revision++
                 status = "「${buttons[target]}」に登録しました"
             }
+            held[id] = null
         } else {
-            if (slot == null || DashSwitches.learning.value != null) return false
-            val action = p.getInt("action$slot", slot)
+            if (slot == null) return false
             if (state.showSettings) {
-                status = "受信　${buttons[slot]} → ${choices[action]}"
+                if (!testing) return false
             } else {
                 if (state.phase != ConnectionPhase.PROJECTING || state.needsPassword) return false
-                DashSwitches.press(keys.getOrElse(action) { SwitchKey.SET },
-                    MenuAction.entries.getOrNull(action - keys.size))
+                IdleVideos.interrupt()
+            }
+            val press = RemotePress(slot, e.downTime, state.showSettings, p.getInt("action$slot", slot),
+                p.getInt("long$slot", -1))
+            if (press.long < 0) {
+                held[id] = null
+                execute(press, press.short, false)
+            } else {
+                held[id] = press
             }
         }
-        held.add(id)
         return true
     }
 }
@@ -80,7 +132,15 @@ internal fun RemoteSettings() {
             Text(if (open) "割り当てを閉じる" else "ボタン割り当て")
         }
         if (!open) return@Column
-        DisposableEffect(Unit) { onDispose { r.waiting = -1; r.status = "" } }
+        DisposableEffect(Unit) {
+            r.testing = true
+            onDispose {
+                r.testing = false
+                r.cancel()
+                r.status = ""
+                r.received = ""
+            }
+        }
         LaunchedEffect(r.waiting) {
             if (r.waiting >= 0) {
                 kotlinx.coroutines.delay(12000)
@@ -89,38 +149,55 @@ internal fun RemoteSettings() {
             }
         }
         Text("スマホとペアリング後、登録をタップして実物のボタンを押します。設定中は受信テスト、メーター転送中は操作になります。変更は自動保存されます。")
+        Text("受信テスト（車両不要）　${r.received.ifEmpty { "未受信" }}")
+        val selected = r.demo.selected
+        if (selected != null) {
+            MenuAction.entries.forEachIndexed { index, item ->
+                Text((if (index == selected) "▶  " else "　 ") + item.label)
+            }
+        }
+        Text("長押しを設定したボタンは、0.6秒以上押して離すと長押し、それより短ければ短押しです。中央が届かない場合は＋長押しに決定、－長押しに戻るを設定できます。")
         if (r.waiting >= 0) Text("「${r.buttons[r.waiting.coerceIn(0,2)]}」を押してください")
         else Text(r.status)
         key(r.revision) {
             r.buttons.forEachIndexed { i, name ->
-                var menu by remember { mutableStateOf(false) }
                 val label = p.getString("label$i", null)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(name, Modifier.weight(1f))
                     TextButton(onClick = {
                         DashSwitches.learn(null)
+                        r.demo = SwitchMenu()
                         r.waiting = if (r.waiting == i) -1 else i
                         r.status = ""
                     }) { Text(if (r.waiting == i) "取消" else "登録") }
                     TextButton(enabled = label != null, onClick = {
                         p.edit().remove("key$i").remove("label$i").apply()
-                        r.waiting = -1
+                        r.cancel()
                         r.status = ""
                         r.revision++
                     }) { Text("解除") }
                 }
                 Text(label ?: "未登録")
-                Box {
-                    OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(r.choices[p.getInt("action$i", i)] + " ▾")
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        r.choices.forEachIndexed { j, title ->
-                            DropdownMenuItem(text = { Text(title) }, onClick = {
-                                menu = false
-                                p.edit().putInt("action$i", j).apply()
-                                r.revision++
-                            })
+                for (long in listOf(false, true)) {
+                    val pref = if (long) "long$i" else "action$i"
+                    val index = p.getInt(pref, if (long) -1 else i)
+                    val kind = if (long) "長押し" else "短押し"
+                    var expanded by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("$kind　${r.choices.getOrNull(index) ?: "短押しと同じ"} ▾")
+                        }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            val first = if (long) -1 else 0
+                            for (j in first..r.choices.lastIndex) {
+                                DropdownMenuItem(text = { Text(r.choices.getOrNull(j) ?: "短押しと同じ") }, onClick = {
+                                    expanded = false
+                                    r.cancel()
+                                    r.status = ""
+                                    p.edit().putInt(pref, j).apply()
+                                    r.revision++
+                                })
+                            }
                         }
                     }
                 }
