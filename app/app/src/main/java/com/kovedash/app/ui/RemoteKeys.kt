@@ -14,6 +14,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import com.kovedash.app.ui.theme.AppColors
 import com.kovedash.app.AppHost
+import com.kovedash.app.rally.DistanceTarget
+import com.kovedash.app.rally.RallyHost
+import com.kovedash.app.rally.RallyTripMeter
 import com.kovedash.app.service.ConnectionPhase
 
 internal object RemoteKeys {
@@ -31,6 +34,7 @@ internal object RemoteKeys {
     var waiting by mutableStateOf(-1)
     var status by mutableStateOf("")
     var revision by mutableStateOf(0)
+    var rallyTest by mutableStateOf(false)
     var testing by mutableStateOf(false)
     var demo by mutableStateOf(SwitchMenu())
     var received by mutableStateOf("")
@@ -58,12 +62,53 @@ internal object RemoteKeys {
         }
     }
 
+    fun target(ctx: Context) = DistanceTarget.entries.firstOrNull {
+        it.name == prefs(ctx).getString("resetTarget", null)
+    } ?: DistanceTarget.ODO
+
+    private fun finishRally(ctx: Context, press: RemotePress, event: KeyEvent) {
+        val test = testing && AppHost.state.value.showSettings
+        val allowed = if (test) rallyTest else DashSwitches.rallyInputAllowed()
+        val menuOpen = (if (test) demo else DashSwitches.menu.value).selected != null
+        val cmd = press.rallyCommand(event.eventTime, event.isCanceled, test, allowed, menuOpen) ?: return
+        val key = when (cmd) {
+            RallyCommand.UP -> SwitchKey.UP
+            RallyCommand.DOWN -> SwitchKey.DOWN
+            RallyCommand.SET -> SwitchKey.SET
+            RallyCommand.BACK -> SwitchKey.BACK
+            else -> null
+        }
+        if (test) {
+            status = when (cmd) {
+                RallyCommand.PLUS -> "テスト　ODO ＋0.01 km"
+                RallyCommand.MINUS -> "テスト　ODO −0.01 km"
+                RallyCommand.RESET -> "テスト　${target(ctx).label} リセット（実距離は変更なし）"
+                else -> {
+                    val (next, result) = demo.press(checkNotNull(key), true)
+                    demo = next
+                    "テスト　${result?.label ?: key.label}"
+                }
+            }
+            return
+        }
+        when (cmd) {
+            RallyCommand.PLUS -> RallyHost.adjustOdo(RallyTripMeter.ADJUST_STEP_M)
+            RallyCommand.MINUS -> RallyHost.adjustOdo(-RallyTripMeter.ADJUST_STEP_M)
+            RallyCommand.RESET -> RallyHost.resetDistance(target(ctx))
+            else -> DashSwitches.press(checkNotNull(key))
+        }
+    }
+
     fun handle(ctx: Context, e: KeyEvent): Boolean {
         val id = e.deviceId to e.keyCode
         if (e.action == KeyEvent.ACTION_UP) {
             if (!held.containsKey(id)) return false
             val press = held.remove(id) ?: return true
             if (press.down == e.downTime) {
+                if (press.rally) {
+                    finishRally(ctx, press, e)
+                    return true
+                }
                 press.finish(e.eventTime, e.isCanceled, testing)?.let {
                     execute(press, it, e.eventTime - press.down >= HOLD_MS)
                 }
@@ -110,6 +155,13 @@ internal object RemoteKeys {
             } else {
                 if (state.phase != ConnectionPhase.PROJECTING || state.needsPassword) return false
                 IdleVideos.interrupt()
+            }
+            val rally = if (state.showSettings) rallyTest else DashSwitches.rallyInputAllowed()
+            if (rally && p.getBoolean("rallyOdo", true)) {
+                val menu = if (state.showSettings) demo else DashSwitches.menu.value
+                held[id] = RemotePress(slot, e.downTime, state.showSettings, slot, -1,
+                    rally = true, menuOpen = menu.selected != null)
+                return true
             }
             val press = RemotePress(slot, e.downTime, state.showSettings, p.getInt("action$slot", slot),
                 p.getInt("long$slot", -1))
@@ -162,6 +214,7 @@ private fun RemoteAssignments() {
             r.testing = true
             onDispose {
                 r.testing = false
+                r.rallyTest = false
                 r.cancel()
                 r.status = ""
                 r.received = ""
@@ -175,6 +228,41 @@ private fun RemoteAssignments() {
             }
         }
         Text("スマホとペアリング後、登録をタップして実物のボタンを押します。設定中は受信テスト、メーター転送中は操作になります。変更は自動保存されます。")
+        var rallyEnabled by remember { mutableStateOf(p.getBoolean("rallyOdo", true)) }
+        var target by remember { mutableStateOf(r.target(ctx)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("ラリー画面でODO補正", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+            Switch(checked = rallyEnabled, onCheckedChange = {
+                r.cancel()
+                r.status = ""
+                r.rallyTest = false
+                rallyEnabled = it
+                p.edit().putBoolean("rallyOdo", it).apply()
+            })
+        }
+        if (rallyEnabled) {
+            Text("＋／－でODOを10mずつ補正。中央短押しでメニューを開き、＋／－で選択、中央で決定、長押しで戻ります。")
+            Text("メニューを閉じて中央を2秒以上押して離すと、選択した距離をリセットします。経過時間は残ります。")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                DistanceTarget.entries.forEach { item ->
+                    TextButton(onClick = {
+                        r.cancel()
+                        r.status = ""
+                        target = item
+                        p.edit().putString("resetTarget", item.name).apply()
+                    }) { Text((if (item == target) "● " else "○ ") + item.label) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("ラリー操作テスト（距離は変更しません）", Modifier.weight(1f))
+                Switch(checked = r.rallyTest, onCheckedChange = {
+                    r.cancel()
+                    r.status = ""
+                    r.rallyTest = it
+                })
+            }
+            Text("下の通常割り当ては地図画面とODO補正OFF時に使用します。")
+        }
         Text("受信テスト（車両不要）　${r.received.ifEmpty { "未受信" }}")
         val selected = r.demo.selected
         if (selected != null) {

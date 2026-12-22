@@ -78,6 +78,25 @@ class RallyTripMeter {
         addDistance(deltaM)
     }
 
+    fun adjustOdo(deltaM: Double, nowMs: Long) {
+        settle(nowMs)
+        if (nowMs >= pauseUntilMs) adjustSumM = 0.0
+        pauseUntilMs = nowMs + ADJUST_PAUSE_MS
+        val before = odoM
+        odoM = (odoM + deltaM).coerceAtLeast(0.0)
+        adjustSumM += odoM - before
+    }
+
+    fun resetDistance(target: DistanceTarget) {
+        // Credit any distance accumulated during correction to the untouched counter.
+        addDistance(pendingRollM)
+        pendingRollM = 0.0
+        pauseUntilMs = 0L
+        adjustSumM = 0.0
+        if (target != DistanceTarget.PART) odoM = 0.0
+        if (target != DistanceTarget.ODO) partM = 0.0
+    }
+
     fun resetPart(nowMs: Long) {
         settle(nowMs)
         partM = 0.0
@@ -174,3 +193,5 @@ data class RallyReadout(
 
 /** What survives an app restart. The clock start is wall time, so TIME keeps running. */
 data class RallySaved(val odoM: Double, val partM: Double, val startedAtMs: Long?)
+
+enum class DistanceTarget(val label: String) { ODO("ODO"), PART("PART"), BOTH("ODO・PART") }

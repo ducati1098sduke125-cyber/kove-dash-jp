@@ -29,4 +29,18 @@ class RemotePressTest {
             assertEquals(SwitchMenu() to item, testMenu(SwitchMenu(1), 4 + i))
         }
     }
+
+    @Test fun rallyControlsOnlyWhileModeIsStable() {
+        fun press(slot: Int, open: Boolean = false) = RemotePress(slot, 0, false, slot, -1, true, open)
+        assertEquals(RallyCommand.PLUS, press(0).rallyCommand(100,false,false,true,false))
+        assertEquals(RallyCommand.MINUS, press(2).rallyCommand(100,false,false,true,false))
+        assertEquals(RallyCommand.SET, press(1).rallyCommand(100,false,false,true,false))
+        assertNull(press(1).rallyCommand(1999,false,false,true,false))
+        assertEquals(RallyCommand.RESET, press(1).rallyCommand(2000,false,false,true,false))
+        assertEquals(RallyCommand.BACK, press(1,true).rallyCommand(2500,false,false,true,true))
+        assertNull(press(1,true).rallyCommand(2500,false,false,true,false))
+        assertNull(press(1).rallyCommand(2500,true,false,true,false))
+        assertNull(press(1).rallyCommand(2500,false,false,false,false))
+        assertNull(press(1).rallyCommand(2500,false,true,true,false))
+    }
 }

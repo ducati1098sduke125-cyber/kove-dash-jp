@@ -66,6 +66,16 @@ object RallyHost {
         publish()
     }
 
+    fun adjustOdo(deltaM: Double) {
+        meter.adjustOdo(deltaM, now())
+        publish()
+    }
+
+    fun resetDistance(target: DistanceTarget) {
+        meter.resetDistance(target)
+        publish()
+    }
+
     fun resetPart() {
         meter.resetPart(now())
         publish()

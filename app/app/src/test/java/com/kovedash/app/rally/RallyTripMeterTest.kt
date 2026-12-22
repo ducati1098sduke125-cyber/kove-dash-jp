@@ -189,4 +189,25 @@ class RallyTripMeterTest {
         assertEquals(0.150, r.odoKm, 0.002)
         assertEquals(69_000L, r.elapsedMs)
     }
+
+    @Test fun remoteAdjustmentAndSelectiveReset() {
+        for (target in DistanceTarget.entries) {
+            val m = RallyTripMeter()
+            m.onFix(fix(0.0, 0), ms(0))
+            m.onFix(fix(15.0, 1), ms(1))
+            val before = m.saved()
+            m.adjustOdo(10.0, ms(1))
+            assertEquals(before.odoM + 10, m.saved().odoM, 0.001)
+            assertEquals(before.partM, m.saved().partM, 0.001)
+            m.onFix(fix(30.0, 2), ms(2))
+            val pending = m.saved()
+            m.resetDistance(target)
+            assertEquals(if (target == DistanceTarget.PART) pending.odoM else 0.0, m.saved().odoM, 0.001)
+            assertEquals(if (target == DistanceTarget.ODO) pending.partM else 0.0, m.saved().partM, 0.001)
+            assertEquals(before.startedAtMs, m.saved().startedAtMs)
+            assertNull(m.readout(ms(4)).adjustingKm)
+            m.adjustOdo(-100.0, ms(4))
+            assertEquals(0.0, m.saved().odoM, 0.001)
+        }
+    }
 }

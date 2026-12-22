@@ -114,6 +114,15 @@ internal object DashSwitches {
         }
     }
 
+    fun rallyInputAllowed(): Boolean {
+        val state = AppHost.state.value
+        return AppHost.dashScreen.value == DashScreen.RALLY && ParkedMirror.active.value == null &&
+            state.phase == ConnectionPhase.PROJECTING && !state.showSettings && !state.needsPassword &&
+            state.errorMessage == null && Navigator.activeRoute.value == null &&
+            Navigator.gpxProgress.value?.offCourse != true && !IdleVideos.guidance.value &&
+            learning.value == null
+    }
+
     fun press(key: SwitchKey, direct: MenuAction? = null) {
         IdleVideos.interrupt()
         if (ParkedMirror.active.value != null) {
