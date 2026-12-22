@@ -82,7 +82,7 @@ internal fun IdleOverlay(screen: com.kovedash.app.DashScreen) {
         IdleVideos.defaults.keys.filter { prefs.getBoolean(it, true) }.toSet() + IdleVideos.files(ctx)
     }
     val limit = remember(IdleVideos.revision.intValue) {
-        IdleVideos.prefs(ctx).getInt("limitKmh", MAX_IDLE_KMH).coerceIn(0, MAX_IDLE_KMH)
+        IdleVideos.prefs(ctx).getInt("limitKmh", DEFAULT_IDLE_KMH).coerceIn(0, MAX_IDLE_KMH)
     }
     val cycle = remember { IdleCycle() }
     var current by remember { mutableStateOf<String?>(null) }
@@ -164,7 +164,7 @@ internal fun IdleSettings() {
     }
     val files = remember(IdleVideos.revision.intValue) { IdleVideos.files(ctx) }
     Column(Modifier.padding(horizontal = 16.dp)) {
-        var limit by remember { mutableIntStateOf(prefs.getInt("limitKmh", MAX_IDLE_KMH).coerceIn(0, MAX_IDLE_KMH)) }
+        var limit by remember { mutableIntStateOf(prefs.getInt("limitKmh", DEFAULT_IDLE_KMH).coerceIn(0, MAX_IDLE_KMH)) }
         Text(if (limit == 0) "表示速度　停車時のみ" else "表示速度　0〜$limit km/h")
         Slider(value = limit.toFloat(), valueRange = 0f..MAX_IDLE_KMH.toFloat(), steps = MAX_IDLE_KMH - 1,
             onValueChange = {
@@ -173,8 +173,10 @@ internal fun IdleSettings() {
                 IdleVideos.revision.intValue++
             })
         Text("設定速度以下が5秒続くと再生します。低速走行中は右下に縮小表示します。ミラーリングは停車時のみです。")
-        Text("キャラクターの高さ　$percent%")
+        Text("キャラクターの高さ　表示可能範囲の$percent%")
         Box(Modifier.fillMaxWidth().aspectRatio(2f).background(Color(0xff243144))) {
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(44f / 320).background(Color.Black))
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(60f / 320).background(Color.Black))
             key(preview) { IdleSprite(preview, percent, true) {} }
         }
         Slider(value = percent.toFloat(), onValueChange = { resize(sizeStep(it)) },

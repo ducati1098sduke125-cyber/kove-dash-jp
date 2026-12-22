@@ -1,6 +1,7 @@
 package com.kovedash.app.ui
 
-internal const val MAX_IDLE_KMH = 10
+internal const val MAX_IDLE_KMH = 20
+internal const val DEFAULT_IDLE_KMH = 10
 
 internal fun withinIdleLimit(speed: Double?, limit: Int) =
     speed != null && speed in 0.0..(limit.coerceIn(0, MAX_IDLE_KMH) / 3.6)

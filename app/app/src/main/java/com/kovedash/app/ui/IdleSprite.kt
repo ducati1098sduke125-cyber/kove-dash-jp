@@ -47,7 +47,7 @@ internal fun IdleSprite(name: String, percent: Int, preview: Boolean, compact: B
         modifier = Modifier.layout { measurable, constraints ->
             val w = constraints.maxWidth
             val h = constraints.maxHeight
-            val p = if (compact) compactIdle(w, h, aspect, percent) else placeIdle(w, h, aspect, percent, x, y)
+            val p = visibleIdle(w, h, aspect, percent, x, y, compact)
             val child = measurable.measure(Constraints.fixed(p.width, p.height))
             layout(w, h) { child.place(p.left, p.top) }
         },
