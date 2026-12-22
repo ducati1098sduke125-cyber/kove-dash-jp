@@ -31,6 +31,20 @@ class DashWifi(private val context: Context) {
     private val cm: ConnectivityManager =
         context.applicationContext.getSystemService(ConnectivityManager::class.java)
 
+    private val internet = DashInternet(cm)
+
+    private fun gateway(network: Network): String? =
+        cm.getLinkProperties(network)?.routes?.firstOrNull {
+            it.isDefaultRoute && it.gateway is java.net.Inet4Address
+        }?.gateway?.hostAddress
+
+    fun monitorInternet(prefix: String) {
+        internet.start { network ->
+            network == currentNetwork || (gateway(network) == DASH_GATEWAY &&
+                vehicleSsid(currentSsid(), prefix) != null)
+        }
+    }
+
     private val _bound = MutableStateFlow(false)
     val bound: StateFlow<Boolean> = _bound
 
@@ -43,6 +57,12 @@ class DashWifi(private val context: Context) {
 
     @Suppress("DEPRECATION")
     fun dashGatewayIp(): String? {
+        currentNetwork?.let { network ->
+            gateway(network)?.let { return it }
+            if (cm.getLinkProperties(network)?.linkAddresses?.any {
+                    it.address.hostAddress?.startsWith("192.168.10.") == true
+                } == true) return DASH_GATEWAY
+        }
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return null
         val dhcp = wifi.dhcpInfo ?: return null
         val raw = dhcp.serverAddress
@@ -126,7 +146,7 @@ class DashWifi(private val context: Context) {
         }
 
         // First registration this session, or re-registration after onUnavailable.
-        registerFresh(ssidPrefix, password, exactSsid)
+        registerFresh(ssidPrefix, password, vehicleSsid(exactSsid, ssidPrefix))
         return waitForBound(timeoutMs)
     }
 
@@ -196,6 +216,7 @@ class DashWifi(private val context: Context) {
     }
 
     fun release() {
+        internet.stop()
         activeCallback?.let { cb ->
             runCatching { cm.unregisterNetworkCallback(cb) }
             activeCallback = null
@@ -208,7 +229,7 @@ class DashWifi(private val context: Context) {
     }
 
     private var activeCallback: ConnectivityManager.NetworkCallback? = null
-    private var currentNetwork: Network? = null
+    @Volatile private var currentNetwork: Network? = null
 
     private fun int2ip(addr: Int): String =
         "${addr and 0xFF}.${(addr ushr 8) and 0xFF}.${(addr ushr 16) and 0xFF}.${(addr ushr 24) and 0xFF}"

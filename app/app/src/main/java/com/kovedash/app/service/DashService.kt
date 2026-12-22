@@ -30,6 +30,7 @@ import androidx.core.app.NotificationCompat
 import com.kovedash.app.AppHost
 import com.kovedash.app.net.DashBleClient
 import com.kovedash.app.net.DashTcpServer
+import com.kovedash.app.net.vehicleSsid
 import com.kovedash.app.net.DashWifi
 import com.kovedash.app.net.WeatherSource
 import com.kovedash.app.project.LiveProjectionSession
@@ -650,6 +651,7 @@ class DashService : Service() {
             } else {
                 Log.i(TAG, "reconnect: Wi-Fi still on dash (ssid=$currentSsid bound=$onDashApByBound), skip request")
             }
+            if (!wifiParked) wifi.monitorInternet(settings.dashSsidPrefix)
             if (!relinkBle()) { Log.w(TAG, "reconnect: BLE re-link failed"); return false }
             runHandshake()
         }
@@ -1044,7 +1046,7 @@ class DashService : Service() {
         // also register a WifiNetworkSuggestion for background auto-join, but it was
         // unreliable for a no-internet AP and would fight the swipe-to-disconnect intent,
         // so the app-driven specifier request on launch is the only path now.)
-        wifi.currentSsid()?.let { ssid ->
+        vehicleSsid(wifi.currentSsid(), settings.dashSsidPrefix)?.let { ssid ->
             if (ssid != settings.dashExactSsid) {
                 settings.dashExactSsid = ssid
                 Log.i(TAG, "learned dash SSID '$ssid'")
@@ -1142,6 +1144,7 @@ class DashService : Service() {
             AppHost.updateState { it.copy(wifiLink = LinkStatus.FAILED) }
             return false
         }
+        wifi.monitorInternet(settings.dashSsidPrefix)
         Log.i(TAG, "runConnect: dash gateway=$gateway")
         AppHost.updateState {
             it.copy(
@@ -1508,6 +1511,7 @@ class DashService : Service() {
                 return false
             }
         }
+        wifi.monitorInternet(settings.dashSsidPrefix)
         Log.i(TAG, "un-park Wi-Fi — back on dash AP")
         AppHost.updateState { it.copy(wifiLink = LinkStatus.CONNECTED) }
         return true

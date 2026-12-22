@@ -365,6 +365,8 @@ private fun ConnectionSheet(
         if (state.phase != ConnectionPhase.IDLE) {
             Box(Modifier.height(14.dp))
             LinkRows(state)
+            val internet by com.kovedash.app.net.DashInternet.status.collectAsState()
+            if (internet.isNotEmpty()) Text(internet, color = AppColors.Ink2, fontSize = 13.sp)
         }
 
         ActivationNotice(state)
