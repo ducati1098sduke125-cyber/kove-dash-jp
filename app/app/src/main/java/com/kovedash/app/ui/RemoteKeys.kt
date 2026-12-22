@@ -10,6 +10,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import com.kovedash.app.ui.theme.AppColors
 import com.kovedash.app.AppHost
 import com.kovedash.app.service.ConnectionPhase
 
@@ -123,11 +126,34 @@ internal object RemoteKeys {
 
 @Composable
 internal fun RemoteSettings() {
+    // The phone settings sheet is white even when the projected dash uses a dark theme.
+    val colors = remember {
+        lightColorScheme(
+            primary = AppColors.BluePressed,
+            surface = AppColors.Surface,
+            onSurface = AppColors.Ink,
+            onSurfaceVariant = AppColors.Ink2,
+            outline = AppColors.Ink2,
+        )
+    }
+    MaterialTheme(colorScheme = colors) {
+        CompositionLocalProvider(LocalContentColor provides AppColors.Ink) {
+            ProvideTextStyle(MaterialTheme.typography.bodyLarge.copy(
+                color = androidx.compose.ui.graphics.Color.Unspecified,
+                fontSize = 16.sp,
+                lineHeight = 24.sp,
+            )) { RemoteAssignments() }
+        }
+    }
+}
+
+@Composable
+private fun RemoteAssignments() {
     val ctx = LocalContext.current
     val r = RemoteKeys
     val p = r.prefs(ctx)
     var open by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { open = !open }) {
             Text(if (open) "割り当てを閉じる" else "ボタン割り当て")
         }
@@ -158,12 +184,12 @@ internal fun RemoteSettings() {
         }
         Text("長押しを設定したボタンは、0.6秒以上押して離すと長押し、それより短ければ短押しです。中央が届かない場合は＋長押しに決定、－長押しに戻るを設定できます。")
         if (r.waiting >= 0) Text("「${r.buttons[r.waiting.coerceIn(0,2)]}」を押してください")
-        else Text(r.status)
+        else if (r.status.isNotEmpty()) Text(r.status, color = AppColors.BluePressed)
         key(r.revision) {
             r.buttons.forEachIndexed { i, name ->
                 val label = p.getString("label$i", null)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, Modifier.weight(1f))
+                    Text(name, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     TextButton(onClick = {
                         DashSwitches.learn(null)
                         r.demo = SwitchMenu()
@@ -175,9 +201,9 @@ internal fun RemoteSettings() {
                         r.cancel()
                         r.status = ""
                         r.revision++
-                    }) { Text("解除") }
+                    }) { Text("解除", color = if (label == null) AppColors.Ink2 else AppColors.BluePressed) }
                 }
-                Text(label ?: "未登録")
+                Text(label ?: "未登録", color = AppColors.Ink2)
                 for (long in listOf(false, true)) {
                     val pref = if (long) "long$i" else "action$i"
                     val index = p.getInt(pref, if (long) -1 else i)
