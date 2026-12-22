@@ -109,6 +109,9 @@ fun SettingsScreen(
                 )
             }
 
+            GroupLabel("Bluetoothリモコン・BT13")
+            RemoteSettings()
+
             GroupLabel("ハンドルスイッチ")
             SwitchSettings()
 

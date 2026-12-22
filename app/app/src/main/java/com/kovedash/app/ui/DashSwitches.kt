@@ -39,6 +39,7 @@ internal object DashSwitches {
     }
 
     fun learn(key: SwitchKey?) {
+        if (key != null) RemoteKeys.waiting = -1
         main.removeCallbacks(timeout)
         learning.value = key
         feedback.value = ""
@@ -113,7 +114,7 @@ internal object DashSwitches {
         }
     }
 
-    fun press(key: SwitchKey) {
+    fun press(key: SwitchKey, direct: MenuAction? = null) {
         IdleVideos.interrupt()
         if (ParkedMirror.active.value != null) {
             if (key == SwitchKey.BACK) ParkedMirror.stop()
@@ -125,7 +126,7 @@ internal object DashSwitches {
             close()
             return
         }
-        val (next, action) = menu.value.press(key, AppHost.dashScreen.value == DashScreen.RALLY)
+        val (next, action) = if (direct != null) SwitchMenu() to direct else menu.value.press(key, AppHost.dashScreen.value == DashScreen.RALLY)
         menu.value = next
         main.removeCallbacks(expire)
         if (next.selected != null) main.postDelayed(expire, 7000)
