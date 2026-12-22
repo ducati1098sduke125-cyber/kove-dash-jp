@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
                 add(Manifest.permission.BLUETOOTH_SCAN)
                 add(Manifest.permission.BLUETOOTH_CONNECT)
             }
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
             add(Manifest.permission.ACCESS_FINE_LOCATION)
         }
         val allGranted = need.all {
@@ -138,6 +139,7 @@ class MainActivity : ComponentActivity() {
                 add(Manifest.permission.BLUETOOTH_SCAN)
                 add(Manifest.permission.BLUETOOTH_CONNECT)
             }
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
@@ -145,7 +147,11 @@ class MainActivity : ComponentActivity() {
         }.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
-        if (need.isNotEmpty()) permissionLauncher.launch(need.toTypedArray())
+        if (need.isNotEmpty()) {
+            val permissions = if (Manifest.permission.ACCESS_FINE_LOCATION in need)
+                need + Manifest.permission.ACCESS_COARSE_LOCATION else need
+            permissionLauncher.launch(permissions.toTypedArray())
+        }
     }
 }
 

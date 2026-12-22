@@ -30,6 +30,7 @@ import androidx.core.app.NotificationCompat
 import com.kovedash.app.AppHost
 import com.kovedash.app.net.DashBleClient
 import com.kovedash.app.net.DashTcpServer
+import com.kovedash.app.net.onVehicleWifi
 import com.kovedash.app.net.vehicleSsid
 import com.kovedash.app.net.DashWifi
 import com.kovedash.app.net.WeatherSource
@@ -631,10 +632,8 @@ class DashService : Service() {
             // BLE. Checking both the live SSID and the `bound` StateFlow avoids a redundant
             // requestDashNetwork() (which risks re-popping the consent dialog + wastes battery).
             val currentSsid = wifi.currentSsid()
-            val onDashApBySsid = currentSsid?.startsWith(settings.dashSsidPrefix) == true
-            val onDashApByBound = wifi.bound.value || wifi.isOnDashSubnet()
-            if (!onDashApBySsid && !onDashApByBound) {
-                Log.i(TAG, "reconnect: Wi-Fi gone (ssid=$currentSsid bound=$onDashApByBound), re-requesting")
+            if (!onVehicle(currentSsid)) {
+                Log.i(TAG, "reconnect: Wi-Fi gone (ssid=$currentSsid bound=${wifi.bound.value}), re-requesting")
                 val network = kotlinx.coroutines.withTimeoutOrNull(45_000L) {
                     wifi.requestDashNetwork(settings.dashSsidPrefix, password, settings.dashExactSsid)
                 }
@@ -649,7 +648,7 @@ class DashService : Service() {
                     AppHost.updateState { it.copy(wifiLink = if (wifi.isWifiEnabled()) LinkStatus.FAILED else LinkStatus.OFF) }
                 }
             } else {
-                Log.i(TAG, "reconnect: Wi-Fi still on dash (ssid=$currentSsid bound=$onDashApByBound), skip request")
+                Log.i(TAG, "reconnect: Wi-Fi still on dash (ssid=$currentSsid bound=${wifi.bound.value}), skip request")
             }
             if (!wifiParked) wifi.monitorInternet(settings.dashSsidPrefix)
             if (!relinkBle()) { Log.w(TAG, "reconnect: BLE re-link failed"); return false }
@@ -1047,7 +1046,8 @@ class DashService : Service() {
         // unreliable for a no-internet AP and would fight the swipe-to-disconnect intent,
         // so the app-driven specifier request on launch is the only path now.)
         vehicleSsid(wifi.currentSsid(), settings.dashSsidPrefix)?.let { ssid ->
-            if (ssid != settings.dashExactSsid) {
+            if (vehicleSsid(settings.dashExactSsid, settings.dashSsidPrefix) == null) {
+                AppHost.updateState { it.copy(savedExactSsid = ssid) }
                 settings.dashExactSsid = ssid
                 Log.i(TAG, "learned dash SSID '$ssid'")
             }
@@ -1076,20 +1076,9 @@ class DashService : Service() {
         // runProbeSweep(), which is the only thing that fires it (on the rider's request).
         Log.i(TAG, "runConnect: telemetry probe sweep intentionally not run (quiet-link recipe)")
 
-        // BLE-PRIMARY DEFAULT: the whole point of connect is to bring Wi-Fi/17818 up ONCE so the
-        // dash activates native rendering this power-cycle. That's done by now — so drop to the
-        // BLE-only steady state automatically: release Wi-Fi (radio idles, battery drops), keep
-        // BLE driving the widgets. Proven: turn-by-turn/weather render over BLE alone once
-        // activated. "Project" (and the "Wi-Fi on" toggle) re-join the AP on demand for video.
-        // Short settle first so the dash finishes its 17818 dial-in before we drop Wi-Fi; skip if
-        // BLE fell over in the meantime or Wi-Fi was already parked (e.g. a reconnect).
-        if (!wifiParked) {
-            delay(4000)
-            if (ble.connectionState.value == DashBleClient.State.CONNECTED && !wifiParked) {
-                Log.i(TAG, "runConnect: auto-parking Wi-Fi (BLE-primary default)")
-                parkWifi()
-            }
-        }
+        // Keep the app's local Wi-Fi request alive until stop/disconnect.
+        // Releasing it on a timer races the rider starting projection.
+
     }
 
     /**
@@ -1097,6 +1086,9 @@ class DashService : Service() {
      * without the 45 s wait — when the phone's Wi-Fi is off, and after the wait when the AP
      * never answered; [runConnect] then carries on over BLE alone.
      */
+    private fun onVehicle(ssid: String?) = onVehicleWifi(ssid, settings.dashSsidPrefix,
+        settings.dashExactSsid, wifi.bound.value, android.os.Build.VERSION.SDK_INT < 29 && wifi.isOnDashSubnet())
+
     private suspend fun joinDashWifiForConnect(password: String): Boolean {
         if (!wifi.isWifiEnabled()) {
             Log.w(TAG, "runConnect: phone Wi-Fi is off — skipping the dash AP, BLE first")
@@ -1111,7 +1103,7 @@ class DashService : Service() {
         // (and its dialog) entirely — this is the no-popup path when the phone already
         // auto-joined.
         val currentSsid = wifi.currentSsid()
-        val onDashAp = currentSsid?.startsWith(settings.dashSsidPrefix) == true || wifi.isOnDashSubnet()
+        val onDashAp = onVehicle(currentSsid)
         Log.i(TAG, "runConnect: current ssid=$currentSsid onDashSubnet=${wifi.isOnDashSubnet()} (onDashAp=$onDashAp)")
 
         // Not on the dash AP — request auto-join via NetworkRequest. Pass the exact
@@ -1124,7 +1116,7 @@ class DashService : Service() {
                 // (Android slow, or a system dialog stole focus). Re-check the live SSID
                 // before giving up.
                 val nowSsid = wifi.currentSsid()
-                val nowOnDash = nowSsid?.startsWith(settings.dashSsidPrefix) == true
+                val nowOnDash = onVehicle(nowSsid)
                 if (!nowOnDash) {
                     Log.w(TAG, "runConnect: auto-join failed (ssid=$nowSsid) — continuing over BLE")
                     // Drop the pending request so a late onUnavailable can't tear down the
@@ -1145,10 +1137,13 @@ class DashService : Service() {
             return false
         }
         wifi.monitorInternet(settings.dashSsidPrefix)
+        wifiParked = false
         Log.i(TAG, "runConnect: dash gateway=$gateway")
         AppHost.updateState {
             it.copy(
                 phase = ConnectionPhase.WIFI_READY,
+                wifiParked = false,
+                needsWifiActivation = false,
                 dashGatewayIp = gateway,
                 needsPassword = false,
                 wifiLink = LinkStatus.CONNECTED,
@@ -1166,8 +1161,7 @@ class DashService : Service() {
 
     /**
      * The dash's once-per-power-cycle activation over a live BLE link: join the AP, re-run the
-     * handshake so the dash dials 17818 and turns its native rendering on, then drop back to
-     * BLE-only. The handshake runs even when Wi-Fi can't come up — a rebooted dash needs it over
+     * handshake so the dash dials 17818 and turns its native rendering on, then retain Wi-Fi for projection. The handshake runs even when Wi-Fi can't come up — a rebooted dash needs it over
      * BLE regardless — and [DashState.needsWifiActivation] stays set for a later try.
      */
     private suspend fun activateOverWifi(): Boolean {
@@ -1181,11 +1175,6 @@ class DashService : Service() {
             if (!wifiUp) {
                 AppHost.updateState { it.copy(needsWifiActivation = true) }
                 return false
-            }
-            if (ble.connectionState.value == DashBleClient.State.CONNECTED) {
-                delay(4000)      // let the dash re-dial 17818 before we release Wi-Fi
-                parkWifi()
-                Log.i(TAG, "activation: done — re-parked to BLE-only")
             }
             AppHost.updateState { it.copy(needsWifiActivation = false) }
             return true
@@ -1494,7 +1483,7 @@ class DashService : Service() {
         Log.i(TAG, "un-park Wi-Fi — re-joining dash AP")
         wifiParked = false
         AppHost.updateState { it.copy(wifiParked = false, wifiLink = LinkStatus.CONNECTING) }
-        val onDashAp = wifi.currentSsid()?.startsWith(settings.dashSsidPrefix) == true || wifi.isOnDashSubnet()
+        val onDashAp = onVehicle(wifi.currentSsid())
         if (!onDashAp) {
             val network = kotlinx.coroutines.withTimeoutOrNull(45_000L) {
                 wifi.requestDashNetwork(settings.dashSsidPrefix, password, settings.dashExactSsid)

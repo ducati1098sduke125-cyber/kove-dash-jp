@@ -51,11 +51,12 @@ import com.kovedash.app.ui.theme.AppFonts
 @Composable
 fun SettingsScreen(
     state: DashState,
-    onSave: (password: String, ssidPrefix: String) -> Unit,
+    onSave: (password: String, ssidPrefix: String, exact: String) -> Unit,
     onBack: () -> Unit,
     onRunProbeSweep: () -> Unit,
 ) {
     var password by remember { mutableStateOf(state.savedDashPassword ?: "") }
+    var exact by remember { mutableStateOf(state.savedExactSsid.orEmpty()) }
     var ssidPrefix by remember { mutableStateOf(state.savedSsidPrefix) }
     // The sweep talks to the dash over BLE — pointless (and skipped service-side) before
     // the handshake has landed.
@@ -98,8 +99,11 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                SettingsField(label = "ダッシュ AP の SSID", value = ssidPrefix) { ssidPrefix = it }
-                SettingsField(label = "AP パスワード", value = password) { password = it }
+                SettingsField(label = "車両SSIDの先頭（通常は CQKY_）", value = ssidPrefix) { ssidPrefix = it }
+                SettingsField(label = "車両Wi-Fi名（完全一致・空欄で自動検出）", value = exact) { exact = it }
+                if (exact.isNotBlank() && !exact.trim().startsWith(ssidPrefix.trim()))
+                    Text("車両Wi-Fi名は指定した先頭文字から入力してください。")
+                SettingsField(label = "AP パスワード", value = password, secret = true) { password = it }
                 Text(
                     text = "ダッシュを初期化すると AP のパスワードは変わります。自動接続に繰り返し失敗する場合は、新しいパスワードをここに入れてください。",
                     color = AppColors.Ink2,
@@ -139,8 +143,8 @@ fun SettingsScreen(
             )
             AppButton(
                 label = "保存",
-                onClick = { onSave(password.trim(), ssidPrefix.trim().ifBlank { "CQKY_" }) },
-                enabled = password.isNotBlank() && ssidPrefix.isNotBlank(),
+                onClick = { onSave(password, ssidPrefix.trim(), exact.trim()) },
+                enabled = password.isNotBlank() && ssidPrefix.isNotBlank() && (exact.isBlank() || exact.trim().startsWith(ssidPrefix.trim())),
                 modifier = Modifier.weight(1f),
             )
         }
@@ -153,7 +157,7 @@ fun SettingsScreen(
  * Material theme's.
  */
 @Composable
-private fun SettingsField(label: String, value: String, onChange: (String) -> Unit) {
+private fun SettingsField(label: String, value: String, secret: Boolean = false, onChange: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
             text = label,
@@ -164,6 +168,8 @@ private fun SettingsField(label: String, value: String, onChange: (String) -> Un
         BasicTextField(
             value = value,
             onValueChange = onChange,
+            visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation()
+                else androidx.compose.ui.text.input.VisualTransformation.None,
             singleLine = true,
             textStyle = TextStyle(
                 color = AppColors.Ink,

@@ -17,4 +17,16 @@ class DashRouteTest {
         assertNull(vehicleSsid("home", ""))
         assertEquals("CQKY_test", vehicleSsid("CQKY_test", "CQKY_"))
     }
+
+    @Test fun differentWifiCannotMatchByGateway() {
+        assertFalse(onVehicleWifi("Home", "CQKY_", null, false, true))
+        assertFalse(onVehicleWifi("CQKY_other", "CQKY_", "CQKY_bike", false, true))
+        assertTrue(onVehicleWifi("CQKY_bike", "CQKY_", "CQKY_bike", false, false))
+    }
+
+    @Test fun concurrentWifiAndHiddenNames() {
+        assertTrue(onVehicleWifi("Home", "CQKY_", "CQKY_bike", true, false))
+        assertFalse(onVehicleWifi(null, "CQKY_", null, false, false))
+        assertTrue(onVehicleWifi(null, "CQKY_", null, false, true))
+    }
 }

@@ -60,6 +60,7 @@ data class DashState(
     val batteryLevel: Int? = null,
     val showSettings: Boolean = false,
     val savedDashPassword: String? = null,
+    val savedExactSsid: String? = null,
     val savedSsidPrefix: String = "CQKY_",
     val gpxCourseName: String? = null,
 )

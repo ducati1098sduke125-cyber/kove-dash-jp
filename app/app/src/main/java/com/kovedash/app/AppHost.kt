@@ -59,7 +59,7 @@ object AppHost {
         com.kovedash.app.net.NavigationHttp.connectivity =
             context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
         settings = KoveSettings(context.applicationContext).also { s ->
-            _state.update { it.copy(savedDashPassword = s.dashPassword, savedSsidPrefix = s.dashSsidPrefix) }
+            _state.update { it.copy(savedDashPassword = s.dashPassword, savedSsidPrefix = s.dashSsidPrefix, savedExactSsid = com.kovedash.app.net.vehicleSsid(s.dashExactSsid, s.dashSsidPrefix)) }
             Navigator.bindRouteOptions(s.routeOptions) { s.routeOptions = it }
             _dashScreen.value = s.dashScreen
         }
@@ -92,7 +92,8 @@ object AppHost {
         _state.update { it.copy(showSettings = false) }
     }
 
-    fun saveSettings(password: String, ssidPrefix: String) {
+    fun saveSettings(password: String, ssidPrefix: String, exact: String) {
+        settings?.dashExactSsid = exact.ifBlank { null }
         settings?.dashPassword = password
         settings?.dashSsidPrefix = ssidPrefix
         _state.update {
@@ -101,6 +102,7 @@ object AppHost {
                 needsPassword = false,
                 savedDashPassword = password,
                 savedSsidPrefix = ssidPrefix,
+                savedExactSsid = settings?.dashExactSsid,
             )
         }
     }
@@ -116,7 +118,7 @@ object AppHost {
 
     fun savePasswordAndConnect(password: String) {
         settings?.dashPassword = password
-        _state.update { it.copy(needsPassword = false, errorMessage = null) }
+        _state.update { it.copy(needsPassword = false, errorMessage = null, savedDashPassword = password) }
         connect()
     }
 
