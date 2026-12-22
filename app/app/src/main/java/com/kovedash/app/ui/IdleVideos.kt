@@ -81,6 +81,9 @@ internal fun IdleOverlay(screen: com.kovedash.app.DashScreen) {
         val prefs = IdleVideos.prefs(ctx)
         IdleVideos.defaults.keys.filter { prefs.getBoolean(it, true) }.toSet() + IdleVideos.files(ctx)
     }
+    val limit = remember(IdleVideos.revision.intValue) {
+        IdleVideos.prefs(ctx).getInt("limitKmh", MAX_IDLE_KMH).coerceIn(0, MAX_IDLE_KMH)
+    }
     val cycle = remember { IdleCycle() }
     var current by remember { mutableStateOf<String?>(null) }
     val fix by AppHost.gps.collectAsState()
@@ -110,28 +113,28 @@ internal fun IdleOverlay(screen: com.kovedash.app.DashScreen) {
         current = null
         cycle.stop()
     }
-    LaunchedEffect(interaction, reason, enabled, screen) {
+    LaunchedEffect(interaction, reason, enabled, screen, limit) {
         stop()
         if (reason != null) IdleVideos.status.value = reason
         else {
             while (isActive) {
                 val sample = AppHost.gps.value
                 val age = sample?.elapsedMs?.let { SystemClock.elapsedRealtime() - it } ?: -1L
-                current = cycle.tick(SystemClock.elapsedRealtime(), sample?.speedMps, age, false, enabled)
+                current = cycle.tick(SystemClock.elapsedRealtime(), sample?.speedMps, age, false, enabled, limit)
                 IdleVideos.status.value = when {
                     age !in 0L..3000L || sample?.speedMps == null -> "速度不明"
-                    sample.speedMps != 0.0 -> "移動検出 (GPS)"
+                    !withinIdleLimit(sample.speedMps, limit) -> "表示上限外（$limit km/h）"
                     current != null -> "再生中"
-                    else -> "停車待機中"
+                    else -> "再生待機中（$limit km/h以下）"
                 }
                 delay(100)
             }
         }
     }
-    if (fix?.speedMps != 0.0 || blocked) {
+    if (!withinIdleLimit(fix?.speedMps, limit) || blocked) {
         SideEffect { stop() }
     } else current?.let { name ->
-        key(name) { IdleSprite(name, IdleVideos.size(ctx), false) { stop() } }
+        key(name) { IdleSprite(name, IdleVideos.size(ctx), false, compact = fix?.speedMps != 0.0) { stop() } }
     }
 }
 
@@ -161,6 +164,15 @@ internal fun IdleSettings() {
     }
     val files = remember(IdleVideos.revision.intValue) { IdleVideos.files(ctx) }
     Column(Modifier.padding(horizontal = 16.dp)) {
+        var limit by remember { mutableIntStateOf(prefs.getInt("limitKmh", MAX_IDLE_KMH).coerceIn(0, MAX_IDLE_KMH)) }
+        Text(if (limit == 0) "表示速度　停車時のみ" else "表示速度　0〜$limit km/h")
+        Slider(value = limit.toFloat(), valueRange = 0f..MAX_IDLE_KMH.toFloat(), steps = MAX_IDLE_KMH - 1,
+            onValueChange = {
+                limit = kotlin.math.round(it).toInt()
+                prefs.edit().putInt("limitKmh", limit).apply()
+                IdleVideos.revision.intValue++
+            })
+        Text("設定速度以下が5秒続くと再生します。低速走行中は右下に縮小表示します。ミラーリングは停車時のみです。")
         Text("キャラクターの高さ　$percent%")
         Box(Modifier.fillMaxWidth().aspectRatio(2f).background(Color(0xff243144))) {
             key(preview) { IdleSprite(preview, percent, true) {} }

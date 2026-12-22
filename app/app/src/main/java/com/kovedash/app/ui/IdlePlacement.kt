@@ -14,3 +14,9 @@ internal fun placeIdle(w: Int, h: Int, aspect: Float, percent: Int, x: Float, y:
     val height = target.roundToInt().coerceIn(0, h)
     return IdlePlacement(width, height, ((w - width) * x).roundToInt(), ((h - height) * y).roundToInt())
 }
+
+internal fun compactIdle(w: Int, h: Int, aspect: Float, percent: Int): IdlePlacement {
+    val box = w / 6
+    val p = placeIdle(box, h, aspect, minOf(percent, 15), 1f, 1f)
+    return p.copy(left = w - p.width - w / 40, top = h - p.height - h / 10)
+}

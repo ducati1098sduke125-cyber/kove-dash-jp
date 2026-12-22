@@ -20,7 +20,7 @@ import kotlin.random.Random
 /** Ordinary view in the Presentation. Drawable invalidations repaint the same
  * window as the instruments, without a video surface or another AVC decoder. */
 @Composable
-internal fun IdleSprite(name: String, percent: Int, preview: Boolean, done: () -> Unit) {
+internal fun IdleSprite(name: String, percent: Int, preview: Boolean, compact: Boolean = false, done: () -> Unit) {
     val ctx = LocalContext.current
     val finish by rememberUpdatedState(done)
     val x = remember { if (preview) .5f else Random.nextFloat() }
@@ -47,7 +47,7 @@ internal fun IdleSprite(name: String, percent: Int, preview: Boolean, done: () -
         modifier = Modifier.layout { measurable, constraints ->
             val w = constraints.maxWidth
             val h = constraints.maxHeight
-            val p = placeIdle(w, h, aspect, percent, x, y)
+            val p = if (compact) compactIdle(w, h, aspect, percent) else placeIdle(w, h, aspect, percent, x, y)
             val child = measurable.measure(Constraints.fixed(p.width, p.height))
             layout(w, h) { child.place(p.left, p.top) }
         },

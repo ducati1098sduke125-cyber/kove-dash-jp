@@ -404,7 +404,7 @@ private fun ConnectionSheet(
                 if (state.phase == ConnectionPhase.PROJECTING) {
                     MirrorControl()
                     val idle by IdleVideos.status.collectAsState()
-                    Text("停車アニメーション　$idle", color = AppColors.Ink2, fontSize = 12.sp)
+                    Text("停車・低速アニメーション　$idle", color = AppColors.Ink2, fontSize = 12.sp)
                 }
                 Box(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

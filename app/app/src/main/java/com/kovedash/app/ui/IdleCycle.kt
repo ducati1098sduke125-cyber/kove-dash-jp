@@ -1,5 +1,10 @@
 package com.kovedash.app.ui
 
+internal const val MAX_IDLE_KMH = 10
+
+internal fun withinIdleLimit(speed: Double?, limit: Int) =
+    speed != null && speed in 0.0..(limit.coerceIn(0, MAX_IDLE_KMH) / 3.6)
+
 internal class IdleCycle {
     private var last: String? = null
     private var pool = emptySet<String>()
@@ -8,8 +13,8 @@ internal class IdleCycle {
     private var since: Long? = null
     private var playing: String? = null
 
-    fun tick(now: Long, speed: Double?, age: Long, blocked: Boolean, enabled: Set<String>): String? {
-        // A suspended projection cannot establish continuous standstill.
+    fun tick(now: Long, speed: Double?, age: Long, blocked: Boolean, enabled: Set<String>, limit: Int = 0): String? {
+        // A suspended projection cannot establish continuous low speed.
         if (previousTick?.let { now - it > 3000 } == true) stop()
         previousTick = now
         if (pool != enabled) {
@@ -19,7 +24,7 @@ internal class IdleCycle {
             pool = enabled
             stop()
         }
-        if (blocked || speed != 0.0 || age !in 0L..3000L || pool.isEmpty()) {
+        if (blocked || !withinIdleLimit(speed, limit) || age !in 0L..3000L || pool.isEmpty()) {
             stop()
             return null
         }
@@ -33,7 +38,7 @@ internal class IdleCycle {
             // An edit can leave only the previous clip in the bag.
             bag.clear()
             bag.addAll(pool.shuffled())
-            return tick(now, speed, age, false, pool)
+            return tick(now, speed, age, false, pool, limit)
         }
         return bag.removeAt(index).also { playing = it; last = it }
     }

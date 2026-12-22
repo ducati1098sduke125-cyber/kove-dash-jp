@@ -119,7 +119,7 @@ fun SettingsScreen(
             GroupLabel("ハンドルスイッチ")
             SwitchSettings()
 
-            GroupLabel("停車時アニメーション")
+            GroupLabel("停車・低速時アニメーション")
             IdleSettings()
 
             GroupLabel("端末情報")

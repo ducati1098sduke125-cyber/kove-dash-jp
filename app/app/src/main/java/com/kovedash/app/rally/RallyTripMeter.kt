@@ -41,13 +41,16 @@ class RallyTripMeter {
         // A fix this vague can place the bike anywhere on the next street; it neither
         // counts distance nor keeps GPS "live" for the display.
         if ((fix.accuracyMeters ?: 0.0) > MAX_ACCURACY_M) return
+        val rawSpeed = fix.speedMps?.takeIf { it in 0.0..MAX_PLAUSIBLE_SPEED_MPS }
+        speedMps = rawSpeed?.let { speed ->
+            smoothReading(speedMps, speed, lastFixAtMs?.let { nowMs - it }, course = false)
+        }
         lastFixAtMs = nowMs
-        speedMps = fix.speedMps
         fix.altitudeMeters?.let { altitudeM = it }
         // GPS course is noise below walking-plus pace; hold the last good one instead.
         val bearing = fix.bearingDeg
-        if (bearing != null && (fix.speedMps ?: 0.0) >= CAP_MIN_SPEED_MPS) {
-            capDeg = bearing
+        if (bearing != null && bearing in 0.0..360.0 && (rawSpeed ?: 0.0) >= CAP_MIN_SPEED_MPS) {
+            capDeg = smoothReading(capDeg, bearing % 360.0, capAtMs?.let { nowMs - it }, course = true)
             capAtMs = nowMs
         }
 
