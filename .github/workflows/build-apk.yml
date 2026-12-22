@@ -2,6 +2,11 @@ name: Build KoveDash JP APK
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "署名済みAPKを一般公開する（developのみ）"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -69,3 +74,26 @@ jobs:
           name: KoveDash-JP
           path: signed-apk/KoveDash-JP.apk
           retention-days: 1
+
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/develop'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: KoveDash-JP
+      - name: Publish signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum KoveDash-JP.apk
+          gh release create "develop-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" \
+            --target "$GITHUB_SHA" --latest \
+            --title "KoveDash JP 610EDITION #${GITHUB_RUN_NUMBER}" \
+            --notes 'Android用の署名済みテスト版です。KoveDash-JP.apk をダウンロードしてください。操作確認は安全に駐車して行ってください。' \
+            KoveDash-JP.apk
