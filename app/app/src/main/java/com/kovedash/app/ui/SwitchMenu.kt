@@ -6,8 +6,12 @@ internal enum class MenuAction(val label: String) {
 }
 
 internal data class SwitchMenu(val selected: Int? = null) {
-    fun press(key: SwitchKey, rally: Boolean): Pair<SwitchMenu, MenuAction?> {
-        val index = selected ?: if (rally) 1 else 0
+    fun press(key: SwitchKey, rally: Boolean, hybrid: Boolean = false): Pair<SwitchMenu, MenuAction?> {
+        val index = selected ?: when {
+            hybrid -> MenuAction.HYBRID.ordinal
+            rally -> MenuAction.RALLY.ordinal
+            else -> MenuAction.MAP.ordinal
+        }
         val count = MenuAction.entries.size
         return when (key) {
             SwitchKey.BACK -> SwitchMenu() to null

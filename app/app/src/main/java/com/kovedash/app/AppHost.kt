@@ -334,6 +334,7 @@ object AppHost {
     }
 
     fun setDashScreen(screen: DashScreen) {
+        com.kovedash.app.ui.DashSwitches.close()
         com.kovedash.app.project.ParkedMirror.stop()
         _dashScreen.value = screen
         settings?.dashScreen = screen

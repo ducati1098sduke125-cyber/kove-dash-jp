@@ -68,7 +68,7 @@ internal object CompatRemote {
             else DashSwitches.rallyInputAllowed() && DashSwitches.menu.value.selected == null
     }
 
-    private fun input(ctx: Context, slot: Int, source: String) {
+    private fun input(ctx: Context, slot: Int, source: String, identified: Boolean = false) {
         if (!allowed(ctx)) { clear(); return }
         val now = SystemClock.elapsedRealtime()
         if (lastSlot == slot && now - lastAt < 150) return
@@ -76,15 +76,20 @@ internal object CompatRemote {
         lastAt = now
         if (AppHost.state.value.showSettings && !RemoteKeys.rallyTest) {
             clear()
-            val action = RemoteKeys.shortAction(ctx, slot, true)
+            RemoteKeys.received = "$source · ${RemoteKeys.buttons[slot]}"
+            val action = mapMediaAction(slot, identified, RemoteKeys.demo.selected != null)
+            if (action == null) {
+                RemoteKeys.status = "送信元不明の再生操作は地図に反映しません"
+                return
+            }
             val (menu, result) = testMenu(RemoteKeys.demo, action)
             RemoteKeys.demo = menu
-            RemoteKeys.received = "$source · ${RemoteKeys.buttons[slot]}"
             RemoteKeys.status = "テスト　${result?.label ?: RemoteKeys.choices[action]}"
             return
         }
         if (mapSession) {
-            RemoteKeys.dispatchMap(ctx, slot)
+            val action = mapMediaAction(slot, identified, DashSwitches.menu.value.selected != null) ?: return
+            RemoteKeys.dispatchMap(action)
             return
         }
         val result = sequence.press(slot, now)
@@ -118,7 +123,7 @@ internal object CompatRemote {
     }
 
     fun handle(ctx: Context, event: KeyEvent): Boolean {
-        if (!allowed(ctx)) return false
+        if (!allowed(ctx) || isIntercom(event.device?.name)) return false
         val slot = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> 0
             KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> 2
@@ -126,7 +131,12 @@ internal object CompatRemote {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> 1
             else -> return false
         }
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) input(ctx, slot, "キー")
+        val device = event.device
+        val known = device != null && !device.isVirtual &&
+            (device.name.contains("BT13", ignoreCase = true) ||
+                RemoteKeys.buttons.indices.any { RemoteKeys.prefs(ctx).getString("key$it", null) == device.descriptor + "/" + event.keyCode })
+        if (mapSession && slot == 1 && !known) return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) input(ctx, slot, "キー", known)
         return true
     }
 
@@ -134,7 +144,7 @@ internal object CompatRemote {
         val owner = MediaSession(ctx, "KoveDash Rally")
         session = owner
         fun dispatch(slot: Int) {
-            handler.post { if (session === owner) input(ctx, slot, "メディア") }
+            handler.post { if (session === owner && !(mapSession && slot == 1)) input(ctx, slot, "メディア") }
         }
         owner.setCallback(object : MediaSession.Callback() {
             @Suppress("DEPRECATION")
@@ -155,9 +165,10 @@ internal object CompatRemote {
                 }
             }
         })
+        val skips = PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
         owner.setPlaybackState(PlaybackState.Builder()
-            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-                PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+            .setActions(if (mapSession) skips else skips or PlaybackState.ACTION_PLAY or
+                PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE)
             .setState(PlaybackState.STATE_PAUSED, 0, 0f).build())
         owner.isActive = true
     }

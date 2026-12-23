@@ -150,7 +150,7 @@ fun NavMap(
     //   - Bearing only updates when GPS course is reliable (speed >= threshold) so the
     //     map doesn't spin at stoplights. Pitch isn't touched after the first snap so
     //     a two-finger tilt persists.
-    LaunchedEffect(gpsFix) {
+    LaunchedEffect(gpsFix, mapView) {
         val fix = gpsFix ?: return@LaunchedEffect
         val mv = mapView ?: return@LaunchedEffect
         val movingFastEnough = (fix.speedMps ?: 0.0) >= MIN_BEARING_SPEED_MPS
@@ -304,15 +304,16 @@ fun NavMap(
     // Update the phone camera too, or its next camera event can undo a BT13 zoom.
     LaunchedEffect(mapView, publishZoom, keepAlive) {
         val mv = mapView ?: return@LaunchedEffect
-        if (keepAlive || !publishZoom) return@LaunchedEffect
+        if (!keepAlive && !publishZoom) return@LaunchedEffect
         AppHost.remoteZoomEvents.collect { zoom ->
             mv.mapboxMap.setCamera(CameraOptions.Builder().zoom(zoom).build())
         }
     }
     LaunchedEffect(sharedZoom, mapView) {
         val mv = mapView ?: return@LaunchedEffect
-        if (!keepAlive || !snappedToFirstFix) return@LaunchedEffect
+        if (!keepAlive) return@LaunchedEffect
         delay(ZOOM_SYNC_DEBOUNCE_MS)
+        if (kotlin.math.abs(mv.mapboxMap.cameraState.zoom - sharedZoom) < 0.001) return@LaunchedEffect
         mv.mapboxMap.easeTo(
             CameraOptions.Builder().zoom(sharedZoom).build(),
             MapAnimationOptions.mapAnimationOptions { duration(400L) },

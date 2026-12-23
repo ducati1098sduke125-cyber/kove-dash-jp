@@ -24,6 +24,16 @@ internal fun defaultRemoteAction(slot: Int, map: Boolean = true, menuOpen: Boole
     }
 }
 
+internal fun isIntercom(name: String?) = name?.contains("SENA", ignoreCase = true) == true
+
+// Android often removes the device identity from AVRCP. Such commands may zoom,
+// but an anonymous play/pause must never open or confirm a screen change.
+internal fun mapMediaAction(slot: Int, identified: Boolean, open: Boolean): Int? = when {
+    slot == 1 && !identified -> null
+    slot !in 0..2 -> null
+    else -> defaultRemoteAction(slot, map = true, menuOpen = open && identified)
+}
+
 internal fun zoomStep(zoom: Double, action: MenuAction): Double =
     (zoom + when (action) {
         MenuAction.IN -> 1.0

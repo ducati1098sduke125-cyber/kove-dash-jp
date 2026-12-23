@@ -282,6 +282,15 @@ private fun MapControlRail(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.End,
     ) {
+        val screen by AppHost.dashScreen.collectAsState()
+        val link by AppHost.state.collectAsState()
+        if (screen != DashScreen.RALLY && link.phase == ConnectionPhase.PROJECTING) {
+            for (action in listOf(MenuAction.IN, MenuAction.OUT)) {
+                MapFab(onClick = { DashSwitches.press(SwitchKey.SET, action) }) {
+                    Glyph(if (action == MenuAction.IN) "＋" else "−", AppColors.BluePressed, 23.sp)
+                }
+            }
+        }
         MapFab(onClick = { AppHost.cycleDashView() }) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Glyph("◈", AppColors.Ink2, 15.sp)

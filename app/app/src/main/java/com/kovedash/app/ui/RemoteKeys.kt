@@ -54,8 +54,7 @@ internal object RemoteKeys {
         return prefs(ctx).getInt("action$slot", defaultRemoteAction(slot, map, open))
     }
 
-    fun dispatchMap(ctx: Context, slot: Int) {
-        val action = shortAction(ctx, slot, false)
+    fun dispatchMap(action: Int) {
         DashSwitches.press(keys.getOrElse(action) { SwitchKey.SET },
             MenuAction.entries.getOrNull(action - keys.size))
     }
@@ -131,6 +130,7 @@ internal object RemoteKeys {
         if (e.repeatCount > 0) return held.containsKey(id)
         held.remove(id)
         val device = e.device ?: return false
+        if (isIntercom(device.name)) return false
         val external = !device.isVirtual && (if (Build.VERSION.SDK_INT >= 29) device.isExternal
             else device.name.contains("BT13", ignoreCase = true))
         val state = AppHost.state.value
@@ -313,9 +313,12 @@ private fun RemoteAssignments() {
                     r.rallyTest = it
                 })
             }
-            Text("下の通常割り当ては地図画面とODO補正OFF時に使用します。")
+            if (CompatRemote.enabled) Text("互換モードの地図操作は固定です。下の個別割り当てを使う場合は互換モードをOFFにしてください。")
+            else Text("下の通常割り当ては地図画面とODO補正OFF時に使用します。")
         }
-        Text("地図の初期設定は＋で拡大、－で縮小、中央でメニューです。メニュー中は＋／－で上下選択。変更済みの短押しは各ボタンの「初期設定に戻す」で復元できます。")
+        if (CompatRemote.enabled) {
+            Text("地図・ハイブリッドでは＋で拡大、－で縮小。送信元不明の再生・一時停止は画面切替に使いません。機器名のない音量操作はインカムでもズームする場合があります。")
+        } else Text("地図の初期設定は＋で拡大、－で縮小、中央でメニューです。メニュー中は＋／－で上下選択。変更済みの短押しは各ボタンの「初期設定に戻す」で復元できます。")
         Text("受信テスト（車両不要）　${r.received.ifEmpty { "未受信" }}")
         val selected = r.demo.selected
         if (selected != null) {

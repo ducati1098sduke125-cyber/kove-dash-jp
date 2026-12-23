@@ -72,3 +72,28 @@ class RemotePressTest {
         assertFalse(rallySourceAllowed(false, false, true, true, true))
     }
 }
+
+class HybridControlsTest {
+    @Test fun doubleConfirmStaysHybrid() {
+        val first = SwitchMenu().press(SwitchKey.SET, rally = false, hybrid = true).first
+        assertEquals(MenuAction.HYBRID.ordinal, first.selected)
+        assertEquals(MenuAction.HYBRID, first.press(SwitchKey.SET, false, true).second)
+        val moved = first.press(SwitchKey.DOWN, false, true).first
+        assertEquals(MenuAction.MAP, moved.press(SwitchKey.SET, false, true).second)
+    }
+    @Test fun intercomAndUnknownPlayback() {
+        assertTrue(isIntercom("Sena 50S"))
+        assertFalse(isIntercom("BT13"))
+        assertFalse(isIntercom(null))
+        for (open in listOf(false,true)) {
+            assertNull(mapMediaAction(1,false,open))
+            assertEquals(MenuAction.IN, testMenu(SwitchMenu(),mapMediaAction(0,false,open)!!).second)
+            assertEquals(MenuAction.OUT, testMenu(SwitchMenu(),mapMediaAction(2,false,open)!!).second)
+        }
+    }
+    @Test fun identifiedRemote() {
+        assertEquals(defaultRemoteAction(0),mapMediaAction(0,true,false))
+        assertEquals(defaultRemoteAction(2),mapMediaAction(2,true,false))
+        for (slot in 0..2) assertEquals(slot,mapMediaAction(slot,true,true))
+    }
+}

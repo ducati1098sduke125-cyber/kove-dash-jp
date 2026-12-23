@@ -74,6 +74,7 @@ internal object DashSwitches {
 
     fun key(ctx: Context, event: KeyEvent): Boolean {
         val device = event.device ?: return false
+        if (isIntercom(device.name)) return false
         if (switchTrace.elapsed() != null && !device.isVirtual && event.action == KeyEvent.ACTION_DOWN && !event.isPrintingKey) {
             switchTrace.log("ANDROID key=${event.keyCode} repeat=${event.repeatCount}")
         }
@@ -151,7 +152,8 @@ internal object DashSwitches {
             close()
             return
         }
-        val (next, action) = if (direct != null) SwitchMenu() to direct else menu.value.press(key, AppHost.dashScreen.value == DashScreen.RALLY)
+        val (next, action) = if (direct != null) SwitchMenu() to direct else menu.value.press(key, AppHost.dashScreen.value == DashScreen.RALLY,
+            AppHost.dashScreen.value == DashScreen.HYBRID)
         menu.value = next
         main.removeCallbacks(expire)
         if (next.selected != null) main.postDelayed(expire, 7000)
