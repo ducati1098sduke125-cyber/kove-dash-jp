@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         CompatRemote.enabled = com.kovedash.app.ui.RemoteKeys.prefs(this).getBoolean("compat", false)
         CompatRemote.background = com.kovedash.app.ui.RemoteKeys.prefs(this).getBoolean("background", false)
+        CompatRemote.mapBackground = com.kovedash.app.ui.RemoteKeys.prefs(this).getBoolean("mapBackground", false)
         CompatRemote.resumed = true
         // Re-check Notification Access — the user may have just returned from the system
         // settings screen we deep-linked them to, so the "grant" prompt should clear.

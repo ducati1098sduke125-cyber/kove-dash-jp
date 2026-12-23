@@ -124,8 +124,23 @@ internal object DashSwitches {
             learning.value == null
     }
 
+    fun mapInputAllowed(): Boolean {
+        val state = AppHost.state.value
+        return state.phase == ConnectionPhase.PROJECTING && AppHost.dashScreen.value == DashScreen.MAP &&
+            !state.showSettings && !state.needsPassword && state.errorMessage == null &&
+            !PhoneRally.active && ParkedMirror.active.value == null && GoogleMapDisplay.destination == null &&
+            Navigator.gpxProgress.value?.offCourse != true && learning.value == null
+    }
+
     fun press(key: SwitchKey, direct: MenuAction? = null) {
         IdleVideos.interrupt()
+        if (direct != null && (direct == MenuAction.IN || direct == MenuAction.OUT) &&
+            AppHost.dashScreen.value == DashScreen.MAP) {
+            if (!mapInputAllowed()) return
+            close()
+            AppHost.remoteZoom(zoomStep(AppHost.mapZoom.value, direct))
+            return
+        }
         if (ParkedMirror.active.value != null) {
             if (key == SwitchKey.BACK) ParkedMirror.stop()
             return
@@ -148,8 +163,7 @@ internal object DashSwitches {
                 AppHost.setDashScreen(DashScreen.MAP)
             }
             MenuAction.IN, MenuAction.OUT -> {
-                val delta = if (action == MenuAction.IN) 1.0 else -1.0
-                AppHost.setMapZoom((AppHost.mapZoom.value + delta).coerceIn(1.0, 20.0))
+                AppHost.remoteZoom(zoomStep(AppHost.mapZoom.value, action))
                 AppHost.setDashScreen(DashScreen.MAP)
             }
             null -> Unit

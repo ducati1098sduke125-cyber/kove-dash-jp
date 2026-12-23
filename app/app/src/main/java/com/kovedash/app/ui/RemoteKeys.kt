@@ -48,6 +48,18 @@ internal object RemoteKeys {
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences("bt13", Context.MODE_PRIVATE)
 
+    fun shortAction(ctx: Context, slot: Int, test: Boolean): Int {
+        val map = if (test) !rallyTest else AppHost.dashScreen.value == com.kovedash.app.DashScreen.MAP
+        val open = (if (test) demo else DashSwitches.menu.value).selected != null
+        return prefs(ctx).getInt("action$slot", defaultRemoteAction(slot, map, open))
+    }
+
+    fun dispatchMap(ctx: Context, slot: Int) {
+        val action = shortAction(ctx, slot, false)
+        DashSwitches.press(keys.getOrElse(action) { SwitchKey.SET },
+            MenuAction.entries.getOrNull(action - keys.size))
+    }
+
     private fun execute(press: RemotePress, action: Int, long: Boolean) {
         val state = AppHost.state.value
         if (state.showSettings && testing) {
@@ -165,7 +177,7 @@ internal object RemoteKeys {
                     rally = true, menuOpen = menu.selected != null)
                 return true
             }
-            val press = RemotePress(slot, e.downTime, state.showSettings, p.getInt("action$slot", slot),
+            val press = RemotePress(slot, e.downTime, state.showSettings, shortAction(ctx, slot, state.showSettings),
                 p.getInt("long$slot", -1))
             if (press.long < 0) {
                 held[id] = null
@@ -267,7 +279,14 @@ private fun RemoteAssignments() {
                     })
                 }
                 Text("本体の音量キーや他のイヤホンにも反応します。音楽アプリの操作に戻すには互換モードをOFFにしてください。")
-                if (CompatRemote.background) PrioritySettings()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("車両の地図表示中も他アプリ使用時に受信", Modifier.weight(1f))
+                    Switch(checked = CompatRemote.mapBackground, onCheckedChange = {
+                        CompatRemote.mapBackground = it
+                        p.edit().putBoolean("mapBackground", it).apply()
+                    })
+                }
+                if (CompatRemote.background || CompatRemote.mapBackground) PrioritySettings()
                 Text("＋／－でODOを10m補正。中央を短く押し、確認が出たら3秒以内に＋でリセット、－で取消。中央長押しは不要です。")
                 ResetBanner()
             } else {
@@ -296,6 +315,7 @@ private fun RemoteAssignments() {
             }
             Text("下の通常割り当ては地図画面とODO補正OFF時に使用します。")
         }
+        Text("地図の初期設定は＋で拡大、－で縮小、中央でメニューです。メニュー中は＋／－で上下選択。変更済みの短押しは各ボタンの「初期設定に戻す」で復元できます。")
         Text("受信テスト（車両不要）　${r.received.ifEmpty { "未受信" }}")
         val selected = r.demo.selected
         if (selected != null) {
@@ -328,7 +348,7 @@ private fun RemoteAssignments() {
                 Text(label ?: "未登録", color = AppColors.Ink2)
                 for (long in listOf(false, true)) {
                     val pref = if (long) "long$i" else "action$i"
-                    val index = p.getInt(pref, if (long) -1 else i)
+                    val index = p.getInt(pref, if (long) -1 else defaultRemoteAction(i))
                     val kind = if (long) "長押し" else "短押し"
                     var expanded by remember { mutableStateOf(false) }
                     Box {
@@ -336,6 +356,12 @@ private fun RemoteAssignments() {
                             Text("$kind　${r.choices.getOrNull(index) ?: "短押しと同じ"} ▾")
                         }
                         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            if (!long) DropdownMenuItem(text = { Text("初期設定に戻す") }, onClick = {
+                                expanded = false
+                                r.cancel()
+                                p.edit().remove(pref).apply()
+                                r.revision++
+                            })
                             val first = if (long) -1 else 0
                             for (j in first..r.choices.lastIndex) {
                                 DropdownMenuItem(text = { Text(r.choices.getOrNull(j) ?: "短押しと同じ") }, onClick = {

@@ -4,6 +4,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RemotePressTest {
+    @Test fun defaultMapButtonsAndMenu() {
+        val closed = SwitchMenu()
+        assertEquals(MenuAction.IN, testMenu(closed, defaultRemoteAction(0)).second)
+        assertEquals(MenuAction.OUT, testMenu(closed, defaultRemoteAction(2)).second)
+        val opened = testMenu(closed, defaultRemoteAction(1)).first
+        assertEquals(0, opened.selected)
+        assertEquals(1, testMenu(opened, defaultRemoteAction(2, menuOpen = true)).first.selected)
+        assertEquals(4, testMenu(opened, defaultRemoteAction(0, menuOpen = true)).first.selected)
+        for (slot in 0..2) assertEquals(slot, defaultRemoteAction(slot, map = false))
+    }
+
+    @Test fun zoomLimitsAndFractionalLevels() {
+        assertEquals(17.5, zoomStep(16.5, MenuAction.IN), 0.0)
+        assertEquals(15.5, zoomStep(16.5, MenuAction.OUT), 0.0)
+        assertEquals(1.0, zoomStep(1.0, MenuAction.OUT), 0.0)
+        assertEquals(20.0, zoomStep(19.8, MenuAction.IN), 0.0)
+    }
     private val press = RemotePress(0, 100, true, 0, 1)
 
     @Test fun thresholdAndCancellation() {

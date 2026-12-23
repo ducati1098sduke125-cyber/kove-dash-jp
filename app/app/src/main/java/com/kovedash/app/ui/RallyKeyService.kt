@@ -15,7 +15,7 @@ import kotlinx.coroutines.*
 
 private var connected by mutableStateOf(false)
 private fun requested() = CompatRemote.vehicle && CompatRemote.enabled &&
-    CompatRemote.background && !CompatRemote.resumed
+    CompatRemote.backgroundAllowed && !CompatRemote.resumed
 
 class RallyKeyService : AccessibilityService() {
     private var watcher: Job? = null
@@ -55,7 +55,7 @@ class RallyKeyService : AccessibilityService() {
 @Composable
 internal fun PrioritySettings() {
     val context = LocalContext.current
-    Text("音楽アプリが反応する場合は、ユーザー補助で「KoveDash ラリーキー優先」を有効にしてください。Androidのキー入力を受け取る権限です。車両ラリー表示中に他アプリを開いた時だけ音量・再生・曲送りキーを優先します。入力の保存・送信はしません。")
+    Text("音楽アプリが反応する場合は、ユーザー補助で「KoveDash ラリーキー優先」を有効にしてください。Androidのキー入力を受け取る権限です。他アプリ使用時の受信をONにした地図・ラリー画面でのみ音量・再生・曲送りキーを優先します。入力の保存・送信はしません。")
     TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
         Text(if (connected) "優先サービス接続済み・設定を開く" else "ユーザー補助を開く")
     }

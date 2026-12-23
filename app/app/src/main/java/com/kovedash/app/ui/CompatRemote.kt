@@ -22,6 +22,9 @@ import com.kovedash.app.service.ConnectionPhase
 /** User-enabled, display-scoped rally controls for headsets without HID device IDs. */
 internal object CompatRemote {
     var enabled by mutableStateOf(false)
+    var mapBackground by mutableStateOf(false)
+    private var mapSession by mutableStateOf(false)
+    val backgroundAllowed get() = if (mapSession) mapBackground else background
     var background by mutableStateOf(false)
     var vehicle by mutableStateOf(false)
         private set
@@ -42,11 +45,12 @@ internal object CompatRemote {
 
     fun pausePhone() {
         resumed = false
-        if (!vehicle || !background) stop()
+        if (!vehicle || !backgroundAllowed) stop()
     }
 
     private fun stop() {
         vehicle = false
+        mapSession = false
         val old = session
         session = null
         old?.release()
@@ -55,11 +59,12 @@ internal object CompatRemote {
     }
 
     private fun allowed(ctx: Context): Boolean {
-        if (!enabled || (!resumed && !(vehicle && background)) || ParkedMirror.active.value != null ||
+        if (!enabled || (!resumed && !(vehicle && backgroundAllowed)) || ParkedMirror.active.value != null ||
             !RemoteKeys.prefs(ctx).getBoolean("rallyOdo", true)) return false
+        if (mapSession) return vehicle && DashSwitches.mapInputAllowed()
         if (vehicle && (AppHost.state.value.phase != ConnectionPhase.PROJECTING ||
             AppHost.dashScreen.value != DashScreen.RALLY || AppHost.state.value.showSettings)) return false
-        return if (AppHost.state.value.showSettings) resumed && RemoteKeys.testing && RemoteKeys.rallyTest
+        return if (AppHost.state.value.showSettings) resumed && RemoteKeys.testing && RemoteKeys.waiting < 0
             else DashSwitches.rallyInputAllowed() && DashSwitches.menu.value.selected == null
     }
 
@@ -69,6 +74,19 @@ internal object CompatRemote {
         if (lastSlot == slot && now - lastAt < 150) return
         lastSlot = slot
         lastAt = now
+        if (AppHost.state.value.showSettings && !RemoteKeys.rallyTest) {
+            clear()
+            val action = RemoteKeys.shortAction(ctx, slot, true)
+            val (menu, result) = testMenu(RemoteKeys.demo, action)
+            RemoteKeys.demo = menu
+            RemoteKeys.received = "$source · ${RemoteKeys.buttons[slot]}"
+            RemoteKeys.status = "テスト　${result?.label ?: RemoteKeys.choices[action]}"
+            return
+        }
+        if (mapSession) {
+            RemoteKeys.dispatchMap(ctx, slot)
+            return
+        }
         val result = sequence.press(slot, now)
         if (result == CompatResult.IGNORE) return
         val target = RemoteKeys.target(ctx)
@@ -153,17 +171,22 @@ internal object CompatRemote {
         val guidance by IdleVideos.guidance.collectAsState()
         val route by com.kovedash.app.nav.Navigator.activeRoute.collectAsState()
         val progress by com.kovedash.app.nav.Navigator.gpxProgress.collectAsState()
-        val test = state.showSettings && RemoteKeys.testing && RemoteKeys.rallyTest
+        val test = state.showSettings && RemoteKeys.testing && RemoteKeys.waiting < 0
         val live = !state.showSettings && rallySourceAllowed(PhoneRally.active, PhoneRally.confirming,
             state.phase == ConnectionPhase.PROJECTING, screen == DashScreen.RALLY, state.errorMessage != null) &&
             !guidance && route == null && progress?.offCourse != true && !state.needsPassword
         val car = vehicleRemoteActive(enabled, state.phase == ConnectionPhase.PROJECTING,
             screen == DashScreen.RALLY, !live || mirror != null, resumed, background)
+        val map = enabled && screen == DashScreen.MAP && state.phase == ConnectionPhase.PROJECTING &&
+            (resumed || mapBackground) && !state.showSettings && !state.needsPassword &&
+            !PhoneRally.active && mirror == null && GoogleMapDisplay.destination == null &&
+            state.errorMessage == null && progress?.offCourse != true
         val phone = enabled && resumed && mirror == null && (test || (PhoneRally.active && live))
-        if (if (onMeter) car else phone) {
-            DisposableEffect(test, onMeter, PhoneRally.active) {
+        if (if (onMeter) car || map else phone) {
+            DisposableEffect(test, onMeter, PhoneRally.active, map, RemoteKeys.rallyTest) {
                 stop()
                 vehicle = onMeter
+                mapSession = onMeter && map
                 runCatching { start(ctx) }.onFailure {
                     session?.release()
                     session = null

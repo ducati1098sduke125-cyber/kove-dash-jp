@@ -14,6 +14,23 @@ internal data class RemotePress(
 
 internal val remoteSwitches = listOf(SwitchKey.UP, SwitchKey.SET, SwitchKey.DOWN, SwitchKey.BACK)
 
+// Stored action indices stay stable. Only unset short presses follow the display.
+internal fun defaultRemoteAction(slot: Int, map: Boolean = true, menuOpen: Boolean = false): Int {
+    if (!map || menuOpen) return slot
+    return when (slot) {
+        0 -> remoteSwitches.size + MenuAction.IN.ordinal
+        2 -> remoteSwitches.size + MenuAction.OUT.ordinal
+        else -> slot
+    }
+}
+
+internal fun zoomStep(zoom: Double, action: MenuAction): Double =
+    (zoom + when (action) {
+        MenuAction.IN -> 1.0
+        MenuAction.OUT -> -1.0
+        else -> 0.0
+    }).coerceIn(1.0, 20.0)
+
 internal fun testMenu(menu: SwitchMenu, action: Int): Pair<SwitchMenu, MenuAction?> {
     val direct = MenuAction.entries.getOrNull(action - 4)
     if (direct != null) return SwitchMenu() to direct

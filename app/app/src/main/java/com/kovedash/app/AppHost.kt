@@ -344,6 +344,14 @@ object AppHost {
     private val _mapZoom = MutableStateFlow(DEFAULT_MAP_ZOOM)
     val mapZoom: StateFlow<Double> = _mapZoom
 
+    internal val remoteZoomEvents = kotlinx.coroutines.flow.MutableSharedFlow<Double>(
+        extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+
+    fun remoteZoom(zoom: Double) {
+        setMapZoom(zoom)
+        remoteZoomEvents.tryEmit(zoom)
+    }
+
     fun setMapZoom(zoom: Double) {
         _mapZoom.value = zoom
     }

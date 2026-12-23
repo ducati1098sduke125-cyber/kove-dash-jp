@@ -284,6 +284,14 @@ fun NavMap(
         } else null
         onDispose { sub?.cancel() }
     }
+    // Update the phone camera too, or its next camera event can undo a BT13 zoom.
+    LaunchedEffect(mapView, publishZoom, keepAlive) {
+        val mv = mapView ?: return@LaunchedEffect
+        if (keepAlive || !publishZoom) return@LaunchedEffect
+        AppHost.remoteZoomEvents.collect { zoom ->
+            mv.mapboxMap.setCamera(CameraOptions.Builder().zoom(zoom).build())
+        }
+    }
     LaunchedEffect(sharedZoom, mapView) {
         val mv = mapView ?: return@LaunchedEffect
         if (!keepAlive || !snappedToFirstFix) return@LaunchedEffect
