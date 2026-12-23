@@ -113,6 +113,8 @@ fun SettingsScreen(
                 )
             }
 
+            GroupLabel("地図の種類（自動保存）")
+            MapPicker()
             GroupLabel("地図・音楽情報")
             MusicSettings(state.notificationAccessGranted)
             MapDisplayCheck()

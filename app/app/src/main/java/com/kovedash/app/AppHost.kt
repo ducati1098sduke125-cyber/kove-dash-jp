@@ -62,6 +62,7 @@ object AppHost {
             _state.update { it.copy(savedDashPassword = s.dashPassword, savedSsidPrefix = s.dashSsidPrefix, savedExactSsid = com.kovedash.app.net.vehicleSsid(s.dashExactSsid, s.dashSsidPrefix)) }
             Navigator.bindRouteOptions(s.routeOptions) { s.routeOptions = it }
             _dashScreen.value = s.dashScreen
+            _dashView.value = s.mapView
         }
         gpsSource = GpsSource(context.applicationContext)
         startGpsIfPermitted()
@@ -307,7 +308,12 @@ object AppHost {
     val dashView: StateFlow<DashView> = _dashView
 
     fun cycleDashView() {
-        _dashView.update { DashView.entries[(it.ordinal + 1) % DashView.entries.size] }
+        selectView(dashView.value.next())
+    }
+
+    fun selectView(view: DashView) {
+        settings?.mapView = view
+        _dashView.value = view
     }
 
     // What the projected video shows. Only the video: the phone keeps its map either way,
@@ -347,13 +353,3 @@ object AppHost {
 
 /** The projected screen: the Mapbox map, or the rally trip meter (ODO / CAP / …). */
 enum class DashScreen { MAP, RALLY }
-
-/**
- * A map "view" = a Mapbox style + a camera pitch. NAV_3D/TRAIL_3D give the tilted
- * turn-by-turn perspective; NAV_2D is the flat top-down overview.
- */
-enum class DashView(val styleUri: String, val pitch: Double, val label: String) {
-    NAV_3D("mapbox://styles/mapbox/navigation-day-v1", 55.0, "NAV 3D"),
-    TRAIL_3D("mapbox://styles/mapbox/outdoors-v12", 55.0, "TRAIL 3D"),
-    NAV_2D("mapbox://styles/mapbox/navigation-day-v1", 0.0, "NAV 2D"),
-}

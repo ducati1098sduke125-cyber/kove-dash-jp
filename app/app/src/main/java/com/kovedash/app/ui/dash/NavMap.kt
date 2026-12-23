@@ -2,6 +2,10 @@
 package com.kovedash.app.ui.dash
 
 import android.graphics.Bitmap
+import com.kovedash.app.DashView
+import com.kovedash.app.ui.GsiCredit
+import com.mapbox.maps.extension.style.layers.generated.rasterLayer
+import com.mapbox.maps.extension.style.sources.generated.rasterSource
 import android.view.Gravity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -250,25 +254,24 @@ fun NavMap(
     // and route line (a style swap resets style-owned layers/sources), then ease the
     // camera to the view's pitch. Skipped on first composition — the factory already
     // loaded the initial view's style.
-    var appliedViewOnce by remember { mutableStateOf(false) }
+    var appliedView by remember { mutableStateOf(dashView) }
     LaunchedEffect(dashView, mapView) {
         val mv = mapView ?: return@LaunchedEffect
-        if (!appliedViewOnce) { appliedViewOnce = true; return@LaunchedEffect }
-        mv.mapboxMap.loadStyle(dashView.styleUri) { style ->
-            style.localizeLabels(MAP_LABEL_LOCALE)
-            applyPuck(mv)
-            renderRouteLine(style, if (shownPreview != null) null else activeRoute)
-            renderPreviewLines(style, shownPreview)
+        if (appliedView == dashView) return@LaunchedEffect
+        val reload = appliedView.styleUri != dashView.styleUri
+        appliedView = dashView
+        if (reload) {
+            mv.mapboxMap.loadStyle(dashView.styleUri) { style ->
+                setupMap(mv, style, dashView, keepAlive)
+            }
+        } else {
+            mv.mapboxMap.getStyle { style ->
+                if (AppHost.dashView.value == dashView) applyTiles(style, dashView)
+            }
         }
-        gpsFix?.let { fix ->
-            mv.mapboxMap.easeTo(
-                CameraOptions.Builder()
-                    .center(Point.fromLngLat(fix.lon, fix.lat))
-                    .pitch(targetPitch(dashView.pitch, fix.speedMps))
-                    .build(),
-                MapAnimationOptions.mapAnimationOptions { duration(600L) },
-            )
-        }
+        val camera = CameraOptions.Builder().pitch(targetPitch(dashView.pitch, gpsFix?.speedMps))
+        if (autoFollow) gpsFix?.let { camera.center(Point.fromLngLat(it.lon, it.lat)) }
+        mv.mapboxMap.easeTo(camera.build(), MapAnimationOptions.mapAnimationOptions { duration(600L) })
     }
 
     // Phone → dash zoom link. Publisher: the phone's main map reports every camera zoom
@@ -349,14 +352,25 @@ fun NavMap(
                     // …). Nav Day's bold roads / low label clutter survive H.264 encoding
                     // and read at a glance; Outdoors adds terrain + trails for backcountry.
                     mv.mapboxMap.loadStyle(dashView.styleUri) { style ->
-                        style.localizeLabels(MAP_LABEL_LOCALE)
+                        setupMap(mv, style, dashView, keepAlive)
                     }
-                    applyPuck(mv)
                     if (!keepAlive) mv.enableAlternativeTap()
                     mapView = mv
                 }
             },
         )
+        dashView.tiles?.let { tiles ->
+            val position = if (keepAlive) Modifier.align(Alignment.BottomCenter).padding(bottom = DASH_SAFE_BOTTOM)
+                else Modifier.align(Alignment.BottomStart).padding(start = overlayStartInset + 8.dp, bottom = overlayBottomInset + 42.dp)
+            var wide by remember(tiles) { mutableStateOf(false) }
+            DisposableEffect(mapView, tiles) {
+                val map = mapView?.mapboxMap
+                wide = (map?.cameraState?.zoom ?: sharedZoom) < tiles.minCameraZoom
+                val observer = map?.subscribeCameraChanged { wide = it.cameraState.zoom < tiles.minCameraZoom }
+                onDispose { observer?.cancel() }
+            }
+            GsiCredit(tiles, keepAlive, position, wide)
+        }
         if (keepAlive) {
             FrameKeepAlivePip(tick = tick)
             // In full projection the dash keeps its own status bars (top clock, bottom
@@ -797,4 +811,44 @@ private fun labelPoint(coords: List<Point>): Point? {
     val half = cum.last() / 2
     val i = cum.indexOfFirst { it >= half }.coerceAtLeast(1)
     return coords[i]
+}
+
+private fun setupMap(mv: MapView, style: Style, view: DashView, dash: Boolean) {
+    style.localizeLabels(MAP_LABEL_LOCALE)
+    applyTiles(style, view)
+    applyPuck(mv)
+    val preview = if (dash) null else Navigator.preview.value
+    renderRouteLine(style, if (preview == null) Navigator.activeRoute.value else null)
+    renderPreviewLines(style, preview)
+    renderGpxLine(style, Navigator.gpxCourse.value)
+}
+
+private fun applyTiles(style: Style, view: DashView) {
+    for (source in com.kovedash.app.GsiTiles.entries) {
+        val id = "kove.gsi." + source.path
+        if (style.styleLayerExists("$id.layer")) style.removeStyleLayer("$id.layer")
+        if (style.styleSourceExists(id)) style.removeStyleSource(id)
+    }
+    view.tiles?.let { tileSet ->
+        runCatching {
+            val id = "kove.gsi." + tileSet.path
+            style.addSource(rasterSource(id) {
+                tiles(listOf(tileSet.url))
+                tileSize(256L)
+                minzoom(tileSet.minLevel)
+                maxzoom(18L)
+                bounds(listOf(122.0, 20.0, 154.0, 46.0))
+                attribution("""<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>""")
+            })
+            val layer = rasterLayer("$id.layer", id) {
+                minZoom(tileSet.minCameraZoom)
+                rasterFadeDuration(0.0)
+            }
+            // getStyle callbacks can already have installed a navigation overlay.
+            val anchor = listOf(PREVIEW_ALT_CASING_LAYER_ID, PREVIEW_SEL_CASING_LAYER_ID,
+                GPX_LAYER_ID, ROUTE_LAYER_ID, LocationComponentConstants.LOCATION_INDICATOR_LAYER)
+                .firstOrNull { style.styleLayerExists(it) }
+            if (anchor == null) style.addLayer(layer) else style.addLayerBelow(layer, anchor)
+        }.onFailure { android.util.Log.w("KoveDash", "GSI layer unavailable", it) }
+    }
 }

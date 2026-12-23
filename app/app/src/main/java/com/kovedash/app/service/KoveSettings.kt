@@ -4,6 +4,7 @@ package com.kovedash.app.service
 import android.content.Context
 import android.content.SharedPreferences
 import com.kovedash.app.DashScreen
+import com.kovedash.app.DashView
 import com.kovedash.app.net.MapboxDirections
 
 /**
@@ -14,6 +15,10 @@ class KoveSettings(context: Context) {
 
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+
+    var mapView: DashView
+        get() = DashView.saved(prefs.getString("map_view", null))
+        set(value) = prefs.edit().putString("map_view", value.name).apply()
 
     var dashPassword: String?
         get() = prefs.getString(KEY_DASH_PASSWORD, null)
