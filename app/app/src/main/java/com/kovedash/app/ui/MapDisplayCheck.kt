@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.kovedash.app.ui.theme.AppColors
 import kotlinx.coroutines.Dispatchers
@@ -30,9 +31,13 @@ internal fun MapDisplayCheck(destination: String = "") {
         }
     }
     AlertDialog(onDismissRequest = { open = false },
-        title = { Text("Google マップ 横画面診断") },
+        containerColor = AppColors.Surface,
+        titleContentColor = AppColors.Ink,
+        textContentColor = AppColors.Ink,
+        tonalElevation = 0.dp,
+        title = { Text("横画面診断") },
         text = { Text(report, Modifier.verticalScroll(rememberScrollState()), color = AppColors.Ink) },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("閉じる") } })
+        confirmButton = { TextButton(onClick = { open = false }) { Text("閉じる", color = AppColors.BluePressed) } })
 }
 
 @Suppress("DEPRECATION")
