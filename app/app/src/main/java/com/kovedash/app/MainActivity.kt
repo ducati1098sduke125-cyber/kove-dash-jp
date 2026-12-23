@@ -36,6 +36,7 @@ import com.kovedash.app.ui.FullscreenSearch
 import com.kovedash.app.ui.RoutePreviewScreen
 import com.kovedash.app.ui.PasswordDialog
 import com.kovedash.app.ui.SettingsScreen
+import com.kovedash.app.ui.CompatRemote
 import com.kovedash.app.ui.SplashScreen
 import com.kovedash.app.ui.theme.KoveColors
 import com.kovedash.app.ui.theme.KoveTheme
@@ -43,10 +44,13 @@ import com.kovedash.app.ui.theme.KoveTheme
 class MainActivity : ComponentActivity() {
     override fun onPause() {
         com.kovedash.app.ui.RemoteKeys.cancel()
+        CompatRemote.resumed = false
+        CompatRemote.stop()
         super.onPause()
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (CompatRemote.handle(this, event)) return true
         if (com.kovedash.app.ui.RemoteKeys.handle(this, event)) return true
         if (com.kovedash.app.ui.DashSwitches.key(this, event)) return true
         return super.dispatchKeyEvent(event)
@@ -127,6 +131,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        CompatRemote.enabled = com.kovedash.app.ui.RemoteKeys.prefs(this).getBoolean("compat", false)
+        CompatRemote.resumed = true
         // Re-check Notification Access — the user may have just returned from the system
         // settings screen we deep-linked them to, so the "grant" prompt should clear.
         AppHost.refreshNotificationAccess()
@@ -168,6 +174,7 @@ private var splashPlayed = false
 @Composable
 private fun App() {
     KoveTheme {
+        CompatRemote.Attach()
         Surface(modifier = Modifier.fillMaxSize().background(KoveColors.Void).safeDrawingPadding()) {
             val state by AppHost.state.collectAsStateWithLifecycle()
 

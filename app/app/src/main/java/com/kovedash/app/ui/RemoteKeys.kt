@@ -236,18 +236,41 @@ private fun RemoteAssignments() {
                 r.cancel()
                 r.status = ""
                 r.rallyTest = false
+                if (!it) {
+                    CompatRemote.enabled = false
+                    p.edit().putBoolean("compat", false).apply()
+                }
                 rallyEnabled = it
                 p.edit().putBoolean("rallyOdo", it).apply()
             })
         }
         if (rallyEnabled) {
-            Text("＋／－でODOを10mずつ補正。中央短押しでメニューを開き、＋／－で選択、中央で決定、長押しで戻ります。")
-            Text("メニューを閉じて中央を2秒以上押して離すと、選択した距離をリセットします。経過時間は残ります。")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("BT13 互換モード（登録不要）", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                Switch(checked = CompatRemote.enabled, onCheckedChange = {
+                    r.cancel()
+                    r.status = ""
+                    r.received = ""
+                    CompatRemote.enabled = it
+                    r.rallyTest = it
+                    p.edit().putBoolean("compat", it).apply()
+                })
+            }
+            if (CompatRemote.enabled) {
+                Text("前面でのラリー転送中・操作テスト中は本体音量キーや他のイヤホンも反応します。音楽を停止してお試しください。")
+                Text("＋／－でODOを10m補正。中央を短く押し、確認が出たら3秒以内に＋でリセット、－で取消。中央長押しは不要です。")
+                if (CompatRemote.prompt.isNotEmpty()) Text(CompatRemote.prompt, fontWeight = FontWeight.Bold)
+            } else {
+                Text("＋／－でODOを10mずつ補正。中央短押しでメニューを開き、＋／－で選択、中央で決定、長押しで戻ります。")
+                Text("メニューを閉じて中央を2秒以上押して離すと、選択した距離をリセットします。経過時間は残ります。")
+            }
+            Text("リセット対象")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 DistanceTarget.entries.forEach { item ->
                     TextButton(onClick = {
                         r.cancel()
                         r.status = ""
+                        CompatRemote.clear()
                         target = item
                         p.edit().putString("resetTarget", item.name).apply()
                     }) { Text((if (item == target) "● " else "○ ") + item.label) }
@@ -270,7 +293,7 @@ private fun RemoteAssignments() {
                 Text((if (index == selected) "▶  " else "　 ") + item.label)
             }
         }
-        Text("長押しを設定したボタンは、0.6秒以上押して離すと長押し、それより短ければ短押しです。中央が届かない場合は＋長押しに決定、－長押しに戻るを設定できます。")
+        if (!CompatRemote.enabled) Text("長押しを設定したボタンは、0.6秒以上押して離すと長押し、それより短ければ短押しです。中央が届かない場合は＋長押しに決定、－長押しに戻るを設定できます。")
         if (r.waiting >= 0) Text("「${r.buttons[r.waiting.coerceIn(0,2)]}」を押してください")
         else if (r.status.isNotEmpty()) Text(r.status, color = AppColors.BluePressed)
         key(r.revision) {
@@ -279,6 +302,7 @@ private fun RemoteAssignments() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(name, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     TextButton(onClick = {
+                        r.rallyTest = false
                         DashSwitches.learn(null)
                         r.demo = SwitchMenu()
                         r.waiting = if (r.waiting == i) -1 else i

@@ -1,0 +1,157 @@
+package com.kovedash.app.ui
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.media.VolumeProvider
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import com.kovedash.app.AppHost
+import com.kovedash.app.DashScreen
+import com.kovedash.app.project.ParkedMirror
+import com.kovedash.app.rally.RallyHost
+import com.kovedash.app.rally.RallyTripMeter
+import com.kovedash.app.service.ConnectionPhase
+
+/** User-enabled, foreground rally controls for headsets without HID device IDs. */
+internal object CompatRemote {
+    var enabled by mutableStateOf(false)
+    var resumed by mutableStateOf(false)
+    var prompt by mutableStateOf("")
+    private val sequence = CompatSequence()
+    private val handler = Handler(Looper.getMainLooper())
+    private val expire = Runnable { clear() }
+    private var session: MediaSession? = null
+    private var lastSlot = -1
+    private var lastAt = 0L
+    fun clear() {
+        handler.removeCallbacks(expire)
+        sequence.clear()
+        prompt = ""
+    }
+
+    fun stop() {
+        val old = session
+        session = null
+        old?.release()
+        clear()
+        lastSlot = -1
+    }
+
+    private fun allowed(ctx: Context): Boolean {
+        if (!enabled || !resumed || ParkedMirror.active.value != null ||
+            !RemoteKeys.prefs(ctx).getBoolean("rallyOdo", true)) return false
+        return if (AppHost.state.value.showSettings) RemoteKeys.testing && RemoteKeys.rallyTest
+            else DashSwitches.rallyInputAllowed() && DashSwitches.menu.value.selected == null
+    }
+
+    private fun input(ctx: Context, slot: Int, source: String) {
+        if (!allowed(ctx)) { clear(); return }
+        val now = SystemClock.elapsedRealtime()
+        if (lastSlot == slot && now - lastAt < 150) return
+        lastSlot = slot
+        lastAt = now
+        val result = sequence.press(slot, now)
+        if (result == CompatResult.IGNORE) return
+        val target = RemoteKeys.target(ctx)
+        val message = when (result) {
+            CompatResult.ASK -> "${target.label} リセット？  ＋ 決定 / － 取消（3秒）"
+            CompatResult.RESET -> "${target.label} リセット"
+            CompatResult.CANCEL -> "取消"
+            CompatResult.PLUS -> "ODO ＋0.01 km"
+            CompatResult.MINUS -> "ODO −0.01 km"
+            else -> return
+        }
+        if (result == CompatResult.ASK) {
+            prompt = message
+            handler.postDelayed(expire, 3001)
+        } else clear()
+        if (AppHost.state.value.showSettings) {
+            RemoteKeys.received = "$source · ${RemoteKeys.buttons[slot]}"
+            RemoteKeys.status = if (result == CompatResult.ASK) "" else "テスト　$message"
+            return
+        }
+        IdleVideos.interrupt()
+        when (result) {
+            CompatResult.PLUS -> RallyHost.adjustOdo(RallyTripMeter.ADJUST_STEP_M)
+            CompatResult.MINUS -> RallyHost.adjustOdo(-RallyTripMeter.ADJUST_STEP_M)
+            CompatResult.RESET -> RallyHost.resetDistance(target)
+            else -> Unit
+        }
+    }
+
+    fun handle(ctx: Context, event: KeyEvent): Boolean {
+        if (!allowed(ctx)) return false
+        val slot = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> 0
+            KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> 2
+            KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> 1
+            else -> return false
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) input(ctx, slot, "キー")
+        return true
+    }
+
+    private fun start(ctx: Context) {
+        val owner = MediaSession(ctx, "KoveDash Rally")
+        session = owner
+        fun dispatch(slot: Int) {
+            handler.post { if (session === owner) input(ctx, slot, "メディア") }
+        }
+        owner.setCallback(object : MediaSession.Callback() {
+            @Suppress("DEPRECATION")
+            override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+                val event = mediaButtonIntent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+                return session === owner && event != null && handle(ctx, event)
+            }
+            override fun onPlay() = dispatch(1)
+            override fun onPause() = dispatch(1)
+            override fun onSkipToNext() = dispatch(0)
+            override fun onSkipToPrevious() = dispatch(2)
+        }, handler)
+        owner.setPlaybackToRemote(object : VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, 50) {
+            override fun onAdjustVolume(direction: Int) {
+                when (direction) {
+                    AudioManager.ADJUST_RAISE -> dispatch(0)
+                    AudioManager.ADJUST_LOWER -> dispatch(2)
+                }
+            }
+        })
+        owner.setPlaybackState(PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+                PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+            .setState(PlaybackState.STATE_PAUSED, 0, 0f).build())
+        owner.isActive = true
+    }
+
+    @Composable
+    fun Attach() {
+        val ctx = LocalContext.current.applicationContext
+        val state by AppHost.state.collectAsState()
+        val screen by AppHost.dashScreen.collectAsState()
+        val mirror by ParkedMirror.active.collectAsState()
+        val guidance by IdleVideos.guidance.collectAsState()
+        val route by com.kovedash.app.nav.Navigator.activeRoute.collectAsState()
+        val progress by com.kovedash.app.nav.Navigator.gpxProgress.collectAsState()
+        val test = state.showSettings && RemoteKeys.testing && RemoteKeys.rallyTest
+        val live = !state.showSettings && screen == DashScreen.RALLY &&
+            state.phase == ConnectionPhase.PROJECTING && !guidance && route == null &&
+            progress?.offCourse != true && state.errorMessage == null && !state.needsPassword
+        if (enabled && resumed && mirror == null && (test || live)) {
+            DisposableEffect(test) {
+                runCatching { start(ctx) }.onFailure {
+                    stop()
+                    android.util.Log.w("KoveDash", "Media session unavailable", it)
+                }
+                onDispose { stop() }
+            }
+        }
+    }
+}
