@@ -136,6 +136,12 @@ fun ConnectScreen(
             onOpenSettings = onOpenSettings,
             onEasterEgg = onEasterEgg,
         )
+        if (state.phase != ConnectionPhase.PROJECTING) {
+            AppButton(label = "ラリーメーターをスマホで表示", onClick = {
+                AppHost.startGpsIfPermitted()
+                PhoneRally.toggle(true)
+            })
+        }
         TopNotices(state, onGrantNotifAccess)
     }
 

@@ -37,3 +37,8 @@ internal fun RemotePress.rallyCommand(up: Long, cancelled: Boolean, stillTesting
         else -> null
     }
 }
+
+// An unavailable vehicle must not disable a locally displayed trip meter.
+internal fun rallySourceAllowed(phone: Boolean, confirming: Boolean, projecting: Boolean,
+                                rallySelected: Boolean, linkError: Boolean): Boolean =
+    if (phone) !confirming && !projecting else projecting && rallySelected && !linkError

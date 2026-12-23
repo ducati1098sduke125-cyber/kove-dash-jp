@@ -37,6 +37,8 @@ import com.kovedash.app.ui.RoutePreviewScreen
 import com.kovedash.app.ui.PasswordDialog
 import com.kovedash.app.ui.SettingsScreen
 import com.kovedash.app.ui.CompatRemote
+import com.kovedash.app.ui.PhoneRally
+import com.kovedash.app.ui.PhoneRallyScreen
 import com.kovedash.app.ui.SplashScreen
 import com.kovedash.app.ui.theme.KoveColors
 import com.kovedash.app.ui.theme.KoveTheme
@@ -175,6 +177,13 @@ private var splashPlayed = false
 private fun App() {
     KoveTheme {
         CompatRemote.Attach()
+        val activity = LocalContext.current as? android.app.Activity
+        val phoneState by AppHost.state.collectAsStateWithLifecycle()
+        if (PhoneRally.active && activity != null && !phoneState.showSettings &&
+            !phoneState.needsPassword && phoneState.phase != ConnectionPhase.PROJECTING) {
+            PhoneRallyScreen(activity)
+            return@KoveTheme
+        }
         Surface(modifier = Modifier.fillMaxSize().background(KoveColors.Void).safeDrawingPadding()) {
             val state by AppHost.state.collectAsStateWithLifecycle()
 

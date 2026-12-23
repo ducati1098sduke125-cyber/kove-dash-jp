@@ -116,9 +116,10 @@ internal object DashSwitches {
 
     fun rallyInputAllowed(): Boolean {
         val state = AppHost.state.value
-        return AppHost.dashScreen.value == DashScreen.RALLY && ParkedMirror.active.value == null &&
-            state.phase == ConnectionPhase.PROJECTING && !state.showSettings && !state.needsPassword &&
-            state.errorMessage == null && Navigator.activeRoute.value == null &&
+        return rallySourceAllowed(PhoneRally.active, PhoneRally.confirming,
+            state.phase == ConnectionPhase.PROJECTING, AppHost.dashScreen.value == DashScreen.RALLY,
+            state.errorMessage != null) && ParkedMirror.active.value == null &&
+            !state.showSettings && !state.needsPassword && Navigator.activeRoute.value == null &&
             Navigator.gpxProgress.value?.offCourse != true && !IdleVideos.guidance.value &&
             learning.value == null
     }

@@ -95,7 +95,7 @@ internal object RemoteKeys {
             RallyCommand.PLUS -> RallyHost.adjustOdo(RallyTripMeter.ADJUST_STEP_M)
             RallyCommand.MINUS -> RallyHost.adjustOdo(-RallyTripMeter.ADJUST_STEP_M)
             RallyCommand.RESET -> RallyHost.resetDistance(target(ctx))
-            else -> DashSwitches.press(checkNotNull(key))
+            else -> if (!PhoneRally.active) DashSwitches.press(checkNotNull(key))
         }
     }
 
@@ -153,7 +153,9 @@ internal object RemoteKeys {
             if (state.showSettings) {
                 if (!testing) return false
             } else {
-                if (state.phase != ConnectionPhase.PROJECTING || state.needsPassword) return false
+                if (PhoneRally.active) {
+                    if (!p.getBoolean("rallyOdo", true) || !DashSwitches.rallyInputAllowed()) return false
+                } else if (state.phase != ConnectionPhase.PROJECTING || state.needsPassword) return false
                 IdleVideos.interrupt()
             }
             val rally = if (state.showSettings) rallyTest else DashSwitches.rallyInputAllowed()

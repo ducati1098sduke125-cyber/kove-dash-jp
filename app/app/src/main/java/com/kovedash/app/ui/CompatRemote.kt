@@ -141,11 +141,11 @@ internal object CompatRemote {
         val route by com.kovedash.app.nav.Navigator.activeRoute.collectAsState()
         val progress by com.kovedash.app.nav.Navigator.gpxProgress.collectAsState()
         val test = state.showSettings && RemoteKeys.testing && RemoteKeys.rallyTest
-        val live = !state.showSettings && screen == DashScreen.RALLY &&
-            state.phase == ConnectionPhase.PROJECTING && !guidance && route == null &&
-            progress?.offCourse != true && state.errorMessage == null && !state.needsPassword
+        val live = !state.showSettings && rallySourceAllowed(PhoneRally.active, PhoneRally.confirming,
+            state.phase == ConnectionPhase.PROJECTING, screen == DashScreen.RALLY, state.errorMessage != null) &&
+            !guidance && route == null && progress?.offCourse != true && !state.needsPassword
         if (enabled && resumed && mirror == null && (test || live)) {
-            DisposableEffect(test) {
+            DisposableEffect(test, PhoneRally.active) {
                 runCatching { start(ctx) }.onFailure {
                     stop()
                     android.util.Log.w("KoveDash", "Media session unavailable", it)

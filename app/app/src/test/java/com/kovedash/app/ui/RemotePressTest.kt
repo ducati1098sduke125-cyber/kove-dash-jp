@@ -43,4 +43,15 @@ class RemotePressTest {
         assertNull(press(1).rallyCommand(2500,false,false,false,false))
         assertNull(press(1).rallyCommand(2500,false,true,true,false))
     }
+
+    @Test fun standaloneRallyDoesNotNeedVehicleOrChangeProjectionRules() {
+        assertTrue(rallySourceAllowed(true, false, false, false, true))
+        assertTrue(rallySourceAllowed(true, false, false, true, false))
+        assertFalse(rallySourceAllowed(true, true, false, true, false))
+        assertFalse(rallySourceAllowed(true, false, true, true, false))
+        assertFalse(rallySourceAllowed(false, false, false, true, false))
+        assertTrue(rallySourceAllowed(false, false, true, true, false))
+        assertFalse(rallySourceAllowed(false, false, true, false, false))
+        assertFalse(rallySourceAllowed(false, false, true, true, true))
+    }
 }
