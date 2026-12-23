@@ -115,6 +115,7 @@ fun SettingsScreen(
 
             GroupLabel("地図・音楽情報")
             MusicSettings(state.notificationAccessGranted)
+            MapDisplayCheck()
 
             GroupLabel("Bluetoothリモコン・BT13")
             RemoteSettings()

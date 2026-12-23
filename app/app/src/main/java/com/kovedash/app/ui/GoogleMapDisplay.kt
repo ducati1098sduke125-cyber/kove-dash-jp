@@ -13,6 +13,8 @@ import android.os.Looper
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -32,7 +34,7 @@ private const val MAPS = "com.google.android.apps.maps"
 internal object GoogleMapDisplay {
     // Session-only. Never start an external activity automatically on reconnect.
     var destination by mutableStateOf<String?>(null)
-    var denied by mutableStateOf(false)
+
     var status by mutableStateOf("")
     fun stop(message: String = "") {
         destination = null
@@ -67,12 +69,13 @@ internal fun GoogleMapControl() {
     if (dialog) AlertDialog(onDismissRequest = { dialog = false },
         title = { Text("Google マップ") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("停車中に設定してください。スマホでナビを開始すると、通知から読み取れた案内を通常地図に表示します。Google の地図やルート線は転送しません。")
                 if (!state.notificationAccessGranted) TextButton(onClick = { AppHost.openNotificationAccessSettings() }) { Text("通知へのアクセスを許可する") }
                 Text("空欄の場合はスマホで目的地を選択してください。")
                 OutlinedTextField(value = input, onValueChange = { input = it.take(200) },
                     singleLine = true, label = { Text("目的地（任意）") })
+                MapDisplayCheck(input.trim())
                 if (route != null || course != null) Text("先にKoveDashのルート案内・GPXを終了してください。")
             }
         }, confirmButton = {
@@ -84,7 +87,7 @@ internal fun GoogleMapControl() {
                 }
             }) { Text("スマホでナビ") }
         }, dismissButton = {
-            if (!GoogleMapDisplay.denied) TextButton(enabled = route == null && course == null, onClick = {
+            TextButton(enabled = route == null && course == null, onClick = {
                 dialog = false
                 AppHost.setDashScreen(DashScreen.MAP)
                 GoogleMapDisplay.status = "横画面の起動を確認中…"
@@ -93,7 +96,7 @@ internal fun GoogleMapControl() {
         })
 }
 
-private fun mapsIntent(ctx: Context, destination: String): Intent {
+internal fun mapsIntent(ctx: Context, destination: String): Intent {
     val intent = if (destination.isEmpty()) requireNotNull(ctx.packageManager.getLaunchIntentForPackage(MAPS))
         else Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(destination)))
     return intent.setPackage(MAPS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -123,6 +126,7 @@ private class MapTexture(ctx: Context, val destination: String) : TextureView(ct
     }
     override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) {
         frames = 0
+        var stage = "画面作成"
         try {
             val surface = Surface(t)
             output = surface
@@ -132,19 +136,21 @@ private class MapTexture(ctx: Context, val destination: String) : TextureView(ct
                 .createVirtualDisplay("KoveDash Maps", w, h, 160, surface, flags))
             display = vd
             val id = vd.display.displayId
+            stage = "マップの解決"
             val intent = mapsIntent(context, destination)
+            stage = "起動前判定"
             if (Build.VERSION.SDK_INT >= 29) {
                 if (!context.getSystemService(android.app.ActivityManager::class.java).isActivityStartAllowedOnDisplay(context, id, intent)) {
-                    GoogleMapDisplay.denied = true
-                    return fail("端末が別画面での起動を許可していません")
+                    return fail("起動前判定で拒否。設定の「横画面診断」で比較できます")
                 }
             }
+            stage = "起動要求"
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(id)
             context.startActivity(intent, options.toBundle())
             main.postDelayed(timeout, 10000)
         } catch (e: Exception) {
             android.util.Log.w("KoveDash", "Secondary Maps display unavailable: ${e.javaClass.simpleName}")
-            fail()
+            fail("$stage で失敗（${e.javaClass.simpleName}）")
         }
     }
     override fun onSurfaceTextureUpdated(t: SurfaceTexture) {
