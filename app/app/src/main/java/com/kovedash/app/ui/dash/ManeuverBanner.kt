@@ -417,7 +417,7 @@ internal fun formatDistance(meters: Double): String {
     return "%.1f km".format(java.util.Locale.US, meters / 1000.0)
 }
 
-private const val TURN_CALLOUT_M = 800.0
+internal const val TURN_CALLOUT_M = 800.0
 
 internal fun formatEta(seconds: Double): String {
     val minutes = (seconds / 60.0).roundToInt().coerceAtLeast(1)

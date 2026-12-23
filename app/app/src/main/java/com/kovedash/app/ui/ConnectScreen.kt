@@ -408,7 +408,9 @@ private fun ConnectionSheet(
                     onSelect = AppHost::setDashScreen,
                 )
                 if (state.phase == ConnectionPhase.PROJECTING) {
-                    MirrorControl()
+                    val sharing by com.kovedash.app.project.ParkedMirror.active.collectAsState()
+                    if (dashScreen == DashScreen.MAP && sharing == null) GoogleMapControl()
+                    if (GoogleMapDisplay.destination == null) MirrorControl()
                     val idle by IdleVideos.status.collectAsState()
                     Text("停車・低速アニメーション　$idle", color = AppColors.Ink2, fontSize = 12.sp)
                 }

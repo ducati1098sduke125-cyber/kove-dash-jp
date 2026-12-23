@@ -458,7 +458,7 @@ private fun BoxScope.RecenterButton(bottomInset: Dp, enabled: Boolean, onClick: 
 }
 
 @Composable
-private fun FrameKeepAlivePip(tick: Long) {
+internal fun FrameKeepAlivePip(tick: Long) {
     val on = (tick and 1L) == 0L
     Box(
         modifier = Modifier
