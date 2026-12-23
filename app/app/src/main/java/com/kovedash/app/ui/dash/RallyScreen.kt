@@ -100,30 +100,46 @@ internal fun RallyScreenContent(r: RallyReadout, weather: WeatherSource.Weather?
                 OdoPanel(r, blinkOn, Modifier.weight(1.45f).fillMaxHeight())
                 CapPanel(r, Modifier.weight(1f).fillMaxHeight())
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().height(TILE_HEIGHT),
-                horizontalArrangement = Arrangement.spacedBy(GAP),
-            ) {
-                Tile("SPEED", "km/h", Modifier.weight(1f)) {
-                    Num(r.speedKmh?.roundToInt()?.toString() ?: "--", TILE_NUM)
+            BoxWithConstraints(Modifier.fillMaxWidth().height(TILE_HEIGHT)) {
+                val elapsed = formatElapsed(r.elapsedMs)
+                val measurer = rememberTextMeasurer()
+                val density = LocalDensity.current
+                // Reserve both tile insets and a 4dp gutter on each side of TIME.
+                val available = (maxWidth - GAP * 4) * (1.35f / 5.5f) - 24.dp
+                val tileNum = remember(available, density, measurer, elapsed.length.coerceAtLeast(8)) {
+                    val sample = "8".repeat((elapsed.length - 6).coerceAtLeast(2)) + ":88:88"
+                    with(density) {
+                        (27 downTo 1).firstOrNull { size ->
+                            val style = tight(KoveFonts.VT323, size.dp.toSp(), KoveColors.HotWhite)
+                            measurer.measure(sample, style, softWrap = false, maxLines = 1).size.width <= available.roundToPx()
+                        }?.dp ?: 1.dp
+                    }
                 }
-                Tile("AVG", "km/h", Modifier.weight(1f)) {
-                    Num(r.avgKmh?.let { fmt("%.1f", it) } ?: "--.-", TILE_NUM)
-                }
-                Tile("TIME", null, Modifier.weight(1.35f)) {
-                    Num(formatElapsed(r.elapsedMs), TIME_NUM)
-                }
-                Tile("ALT", "m", Modifier.weight(1f)) {
-                    Num(r.altitudeM?.roundToInt()?.toString() ?: "--", TILE_NUM)
-                }
-                Tile("WEATHER", weather?.let { "${(it.windKmh / 3.6).roundToInt()}m/s" }, Modifier.weight(1.15f)) {
-                    val w = weather
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(weatherGlyph(w?.dashCode), style = TextStyle(fontSize = 22.dp.asSp()))
-                        Spacer(Modifier.width(6.dp))
-                        Num(w?.tempC?.toString() ?: "--", TILE_NUM,
-                            if (w?.stale == true) KoveColors.Yellow else KoveColors.HotWhite)
-                        Label("℃", size = 8.dp, color = KoveColors.Sky)
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(GAP),
+                ) {
+                    Tile("SPEED", "km/h", Modifier.weight(1f)) {
+                        Num(r.speedKmh?.roundToInt()?.toString() ?: "--", tileNum)
+                    }
+                    Tile("AVG", "km/h", Modifier.weight(1f)) {
+                        Num(r.avgKmh?.let { fmt("%.1f", it) } ?: "--.-", tileNum)
+                    }
+                    Tile("TIME", null, Modifier.weight(1.35f)) {
+                        Num(elapsed, tileNum)
+                    }
+                    Tile("ALT", "m", Modifier.weight(1f)) {
+                        Num(r.altitudeM?.roundToInt()?.toString() ?: "--", tileNum)
+                    }
+                    Tile("WEATHER", weather?.let { "${(it.windKmh / 3.6).roundToInt()}m/s" }, Modifier.weight(1.15f)) {
+                        val w = weather
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(weatherGlyph(w?.dashCode), style = TextStyle(fontSize = 22.dp.asSp()))
+                            Spacer(Modifier.width(6.dp))
+                            Num(w?.tempC?.toString() ?: "--", tileNum,
+                                if (w?.stale == true) KoveColors.Yellow else KoveColors.HotWhite)
+                            Label("℃", size = 8.dp, color = KoveColors.Sky)
+                        }
                     }
                 }
             }
@@ -393,7 +409,5 @@ private val PanelShape = RoundedCornerShape(2.dp)
 private val ODO_NUM = 104.dp
 private val PART_NUM = 30.dp
 private val CAP_NUM = 84.dp
-private val TILE_NUM = 38.dp
-private val TIME_NUM = 34.dp
 
 private val STALE = Color(0xFF5A5A78)

@@ -26,6 +26,8 @@ class TextManeuverClassifier : ManeuverClassifier {
         // Classic Maps puts the instruction in `text`; ProgressStyle puts it in `title` and leaves
         // `text` null or blank. Same field choice as NavNotificationParser.parse's `instruction`.
         val s = (text?.takeIf { it.isNotBlank() } ?: title ?: "").lowercase()
+        japaneseTurn(text)?.let { return it }
+        japaneseTurn(title)?.let { return it }
         if (s.isBlank()) return Maneuver.UNKNOWN
 
         return when {

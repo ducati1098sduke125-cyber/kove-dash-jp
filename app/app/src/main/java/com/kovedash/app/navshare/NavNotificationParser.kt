@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 object NavNotificationParser {
 
     // number (with optional decimal/thousands) + unit. First match wins.
-    private val DISTANCE_RE = Regex("""([\d][\d.,]*)\s*(mi|km|yd|ft|m)\b""", RegexOption.IGNORE_CASE)
+    private val DISTANCE_RE = Regex("""([\d][\d.,]*)\s*(mi|km|yd|ft|m)(?![a-z])""", RegexOption.IGNORE_CASE)
 
     private const val MAX_ROAD_LEN = 24 // dash field is short; keep to the road name
 
@@ -100,7 +100,8 @@ object NavNotificationParser {
         val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
 
         val maneuver = classifier.classify(title, text, subText, icon)
-        val distance = parseDistanceToMeters(title)
+        val distance = parseDistanceToMeters(title).takeIf { it >= 0 }
+            ?: if (japaneseTurn(text) != null) parseDistanceToMeters(text) else -1
 
         // Nothing to say: no recognizable maneuver AND no distance → not a nav frame we care about.
         if (maneuver == Maneuver.UNKNOWN && distance < 0) return null
@@ -127,7 +128,8 @@ object NavNotificationParser {
         //   classic  → title="500 m", text="Turn left onto Pearl St"
         //   ProgressStyle (Live Updates) → title="Turn left onto Pearl St", text=null
         // Prefer whichever field actually carries the instruction.
-        val instruction = (text?.takeIf { it.isNotBlank() } ?: title ?: "").trim()
+        val instruction = if (japaneseTurn(title) != null && japaneseTurn(text) == null) title.orEmpty()
+            else (text?.takeIf { it.isNotBlank() } ?: title ?: "").trim()
         // The dash draws the direction from the icon, so its (short) text field should be
         // just the road name, not the whole sentence: "Turn left onto Pearl St" → "Pearl St".
         // Abbreviate first (fits most names within the dash's narrow field), then hard-cap +

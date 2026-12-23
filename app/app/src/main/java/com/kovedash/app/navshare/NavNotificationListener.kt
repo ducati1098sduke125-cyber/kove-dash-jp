@@ -51,10 +51,11 @@ class NavNotificationListener : NotificationListenerService() {
         if (BuildConfig.DEBUG && n != null) {
             Log.d(TAG, "navshare notif extras: ${n.extras.keySet().joinToString(",")}")
         }
-        if (n == null || !ongoing || !localOnly) {
+        if (n == null || !isMapsNav(sbn)) {
             if (activeNavKey == sbn.key) onNotificationRemoved(sbn)
             return
         }
+        receiving.value = true
         val icon = readArrow(n)
         if (icon == null) {
             Log.i(TAG, "navshare icon: none readable")
@@ -64,7 +65,8 @@ class NavNotificationListener : NotificationListenerService() {
         }
         val update = NavNotificationParser.parse(n.extras, classifier, icon)
         if (update == null) {
-            if (sbn.key == activeNavKey) NavForwarder.latest.value = null
+            activeNavKey = sbn.key
+            NavForwarder.latest.value = null
             Log.i(TAG, "navshare: parse=null (no usable maneuver/distance) — skipping")
             return
         }
@@ -78,6 +80,7 @@ class NavNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.packageName != MAPS_PKG) return
         if (activeNavKey != null && sbn.key == activeNavKey) {
+            receiving.value = false
             activeNavKey = null
             NavForwarder.onEnded(applicationContext)
         }
@@ -90,17 +93,12 @@ class NavNotificationListener : NotificationListenerService() {
         runCatching {
             activeNotifications
                 ?.firstOrNull { isMapsNav(it) }
-                ?.let { sbn ->
-                    val n = sbn.notification
-                    NavNotificationParser.parse(n.extras, classifier, readArrow(n))?.let { update ->
-                        activeNavKey = sbn.key
-                        NavForwarder.onUpdate(applicationContext, update)
-                    }
-                }
+                ?.let { onNotificationPosted(it) }
         }
     }
 
     override fun onListenerDisconnected() {
+        receiving.value = false
         if (activeNavKey != null) NavForwarder.onEnded(applicationContext)
         Log.i(TAG, "navshare listener disconnected")
         activeNavKey = null
@@ -108,6 +106,7 @@ class NavNotificationListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        if (instance === this) receiving.value = false
         if (instance === this && activeNavKey != null) NavForwarder.onEnded(applicationContext)
         if (instance === this) instance = null
         super.onDestroy()
@@ -146,10 +145,12 @@ class NavNotificationListener : NotificationListenerService() {
         if (sbn.packageName != MAPS_PKG) return false
         val n = sbn.notification ?: return false
         val ongoing = (n.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0
-        return ongoing && n.flags and android.app.Notification.FLAG_LOCAL_ONLY != 0
+        return ongoing && (n.flags and android.app.Notification.FLAG_LOCAL_ONLY != 0 ||
+            n.category == Notification.CATEGORY_NAVIGATION)
     }
 
     companion object {
+        val receiving = kotlinx.coroutines.flow.MutableStateFlow(false)
         private const val TAG = "KoveDash"
         private const val MAPS_PKG = "com.google.android.apps.maps"
         private const val ICON_MAX_PX = 128

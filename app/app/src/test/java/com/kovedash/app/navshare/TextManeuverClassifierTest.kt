@@ -5,6 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TextManeuverClassifierTest {
+    @Test fun japaneseDirections() {
+        assertEquals(Maneuver.CONTINUE, classify("西に進む"))
+        assertEquals(Maneuver.TURN_LEFT, classify("200m先を左折"))
+        assertEquals(Maneuver.TURN_RIGHT, c.classify("右折", "国道1号", null))
+        assertEquals(Maneuver.SLIGHT_RIGHT, classify("斜め右方向です"))
+    }
 
     private val c = TextManeuverClassifier()
 

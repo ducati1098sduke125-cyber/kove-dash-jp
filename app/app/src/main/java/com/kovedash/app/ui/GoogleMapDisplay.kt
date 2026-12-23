@@ -32,6 +32,7 @@ private const val MAPS = "com.google.android.apps.maps"
 internal object GoogleMapDisplay {
     // Session-only. Never start an external activity automatically on reconnect.
     var destination by mutableStateOf<String?>(null)
+    var denied by mutableStateOf(false)
     var status by mutableStateOf("")
     fun stop(message: String = "") {
         destination = null
@@ -52,7 +53,17 @@ internal fun GoogleMapControl() {
         modifier = Modifier.fillMaxWidth(), onClick = {
             if (active) GoogleMapDisplay.stop() else dialog = true
         })
-    if (GoogleMapDisplay.status.isNotBlank()) Text(GoogleMapDisplay.status, color = AppColors.Ink2)
+    val receiving by com.kovedash.app.navshare.NavNotificationListener.receiving.collectAsState()
+    val turn by com.kovedash.app.navshare.NavForwarder.latest.collectAsState()
+    LaunchedEffect(receiving, active) {
+        if (receiving && !active) GoogleMapDisplay.status = ""
+    }
+    if (!active && turn != null) Text("Google ナビ受信中・通常地図に案内を表示", color = AppColors.Ink2)
+    else if (!active && receiving) Text("ナビ通知を受信しました。案内の読み取り待ちです。", color = AppColors.Ink2)
+    else if (GoogleMapDisplay.status.isNotBlank()) Text(GoogleMapDisplay.status, color = AppColors.Ink2)
+    if (!active && !state.notificationAccessGranted) {
+        TextButton(onClick = { AppHost.openNotificationAccessSettings() }) { Text("ナビ連携に必要な通知へのアクセスを許可") }
+    }
     if (dialog) AlertDialog(onDismissRequest = { dialog = false },
         title = { Text("Google マップ") },
         text = {
@@ -67,13 +78,13 @@ internal fun GoogleMapControl() {
         }, confirmButton = {
             TextButton(enabled = route == null && course == null, onClick = {
                 dialog = false
-                GoogleMapDisplay.stop()
+                GoogleMapDisplay.stop("Google ナビの通知待ちです。スマホで経路案内を開始してください。")
                 runCatching { ctx.startActivity(mapsIntent(ctx, input.trim())) }.onFailure {
                     GoogleMapDisplay.stop("Google マップを開けませんでした。")
                 }
             }) { Text("スマホでナビ") }
         }, dismissButton = {
-            TextButton(enabled = route == null && course == null, onClick = {
+            if (!GoogleMapDisplay.denied) TextButton(enabled = route == null && course == null, onClick = {
                 dialog = false
                 AppHost.setDashScreen(DashScreen.MAP)
                 GoogleMapDisplay.status = "横画面の起動を確認中…"
@@ -123,7 +134,10 @@ private class MapTexture(ctx: Context, val destination: String) : TextureView(ct
             val id = vd.display.displayId
             val intent = mapsIntent(context, destination)
             if (Build.VERSION.SDK_INT >= 29) {
-                if (!context.getSystemService(android.app.ActivityManager::class.java).isActivityStartAllowedOnDisplay(context, id, intent)) return fail("端末が別画面での起動を許可していません")
+                if (!context.getSystemService(android.app.ActivityManager::class.java).isActivityStartAllowedOnDisplay(context, id, intent)) {
+                    GoogleMapDisplay.denied = true
+                    return fail("端末が別画面での起動を許可していません")
+                }
             }
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(id)
             context.startActivity(intent, options.toBundle())

@@ -4,6 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NavNotificationParserTest {
+    @Test fun japaneseDistances() {
+        assertEquals(200, NavNotificationParser.parseDistanceToMeters("200m先を左折"))
+        assertEquals(1200, NavNotificationParser.parseDistanceToMeters("1.2 km先"))
+        assertEquals(-1, NavNotificationParser.parseDistanceToMeters("10 min"))
+    }
 
     @Test
     fun distance_units() {
