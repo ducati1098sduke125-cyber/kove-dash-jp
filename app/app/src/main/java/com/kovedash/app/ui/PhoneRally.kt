@@ -63,6 +63,7 @@ internal fun PhoneRallyScreen(activity: Activity) {
         }
     }
     BackHandler { PhoneRally.toggle(false) }
+    var timeOnly by remember { mutableStateOf(false) }
     val target = RemoteKeys.target(activity)
     val meter by RallyHost.readout.collectAsState()
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).displayCutoutPadding(),
@@ -89,6 +90,12 @@ internal fun PhoneRallyScreen(activity: Activity) {
                         }
                     }
                     TextButton(onClick = {
+                        timeOnly = true
+                        CompatRemote.clear()
+                        PhoneRally.confirming = true
+                    }) { Text("TIME リセット", color = Color(0xFF56EECE)) }
+                    TextButton(onClick = {
+                        timeOnly = false
                         CompatRemote.clear()
                         PhoneRally.confirming = true
                     }) { Text("${target.label} リセット", color = Color(0xFFFFB78D)) }
@@ -97,7 +104,9 @@ internal fun PhoneRallyScreen(activity: Activity) {
             }
         }
     }
-    if (PhoneRally.confirming) {
+    if (PhoneRally.confirming && timeOnly) {
+        TripResetDialog(true) { PhoneRally.confirming = false }
+    } else if (PhoneRally.confirming) {
         AlertDialog(onDismissRequest = { PhoneRally.confirming = false },
             title = { Text("${target.label} をリセットしますか？") },
             text = { Text("車両表示にも反映されます。経過時間は残ります。") },
@@ -107,4 +116,18 @@ internal fun PhoneRallyScreen(activity: Activity) {
             }) { Text("リセット") } },
             dismissButton = { TextButton(onClick = { PhoneRally.confirming = false }) { Text("取消") } })
     }
+}
+
+@Composable
+internal fun TripResetDialog(timeOnly: Boolean, close: () -> Unit) {
+    val ink = Color(0xFF202124)
+    AlertDialog(onDismissRequest = close, containerColor = Color.White, tonalElevation = 0.dp,
+        title = { Text(if (timeOnly) "TIMEだけリセットしますか？" else "ODO・PART・時間をすべてリセットしますか？", color = ink) },
+        text = { Text(if (timeOnly) "ODO・PART・AVGはそのままです。次にGPSで移動を検出すると、ゼロから計測します。車両表示にも反映されます。"
+            else "走行距離と経過時間が消えます。この操作は取り消せません。", color = ink) },
+        confirmButton = { TextButton(onClick = {
+            if (timeOnly) RallyHost.resetTime() else RallyHost.resetAll()
+            close()
+        }) { Text(if (timeOnly) "TIMEをリセット" else "すべてリセット", color = Color(0xFFAB251A)) } },
+        dismissButton = { TextButton(onClick = close) { Text("取消", color = ink) } })
 }

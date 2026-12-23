@@ -39,6 +39,7 @@ object RallyHost {
             val s = RallySaved(
                 odoM = p.getFloat(KEY_ODO, 0f).toDouble(),
                 partM = p.getFloat(KEY_PART, 0f).toDouble(),
+                timerAtMs = p.getLong(KEY_TIMER, p.getLong(KEY_STARTED, 0L)).takeIf { it > 0L },
                 startedAtMs = p.getLong(KEY_STARTED, 0L).takeIf { it > 0L },
             )
             meter.restore(s)
@@ -81,6 +82,11 @@ object RallyHost {
         publish()
     }
 
+    fun resetTime() {
+        meter.resetTime()
+        publish()
+    }
+
     fun resetAll() {
         meter.resetAll(now())
         publish()
@@ -95,13 +101,14 @@ object RallyHost {
         val s = meter.saved()
         val last = lastSaved
         // ~1 m resolution is plenty; skips a write on every tick while parked.
-        if (last != null && last.startedAtMs == s.startedAtMs &&
+        if (last != null && last.startedAtMs == s.startedAtMs && last.timerAtMs == s.timerAtMs &&
             kotlin.math.abs(last.odoM - s.odoM) < 1.0 && kotlin.math.abs(last.partM - s.partM) < 1.0
         ) return
         lastSaved = s
         prefs?.edit()
             ?.putFloat(KEY_ODO, s.odoM.toFloat())
             ?.putFloat(KEY_PART, s.partM.toFloat())
+            ?.putLong(KEY_TIMER, s.timerAtMs ?: 0L)
             ?.putLong(KEY_STARTED, s.startedAtMs ?: 0L)
             ?.apply()
     }
@@ -112,5 +119,6 @@ object RallyHost {
     private const val PREFS = "kovedash.rally"
     private const val KEY_ODO = "odo_m"
     private const val KEY_PART = "part_m"
+    private const val KEY_TIMER = "timer_at_ms"
     private const val KEY_STARTED = "started_at_ms"
 }

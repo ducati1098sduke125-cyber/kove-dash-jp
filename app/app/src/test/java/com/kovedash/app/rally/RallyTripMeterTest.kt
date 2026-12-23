@@ -9,6 +9,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RallyTripMeterTest {
+    @Test fun timeOnlySurvivesRestoreAndWaitsForMovement() {
+        val m = RallyTripMeter()
+        m.restore(RallySaved(1000.0, 250.0, ms(1)))
+        val before = m.readout(ms(101))
+        assertEquals(ms(100), before.elapsedMs)
+        m.resetTime()
+        assertEquals(before.copy(elapsedMs = 0L), m.readout(ms(101)))
+        val restored = RallyTripMeter()
+        restored.restore(m.saved())
+        restored.onFix(fix(0.0, 102, speedMps = 0.0), ms(102))
+        assertEquals(0L, restored.readout(ms(110)).elapsedMs)
+        restored.onFix(fix(20.0, 111), ms(111))
+        assertEquals(ms(3), restored.readout(ms(114)).elapsedMs)
+        assertEquals(ms(1), restored.saved().startedAtMs)
+        restored.resetAll(ms(115))
+        assertNull(restored.saved().timerAtMs)
+    }
+
 
     // ~111 m per 0.001° of latitude; everything runs due north from 0°, 0°.
     private val lat0 = 0.0

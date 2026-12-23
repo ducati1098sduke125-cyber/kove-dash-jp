@@ -561,6 +561,8 @@ private fun CollapsedSheetRow(
 private fun RallyControlCard(modifier: Modifier = Modifier) {
     val r by RallyHost.readout.collectAsState()
     var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var timeOnly by remember { mutableStateOf<Boolean?>(null) }
+    timeOnly?.let { TripResetDialog(it) { timeOnly = null } }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -625,6 +627,11 @@ private fun RallyControlCard(modifier: Modifier = Modifier) {
         if (menuOpen) {
             Box(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(AppColors.Line))
+            Text("TIMEだけリセット", color = AppColors.BluePressed,
+                modifier = Modifier.fillMaxWidth().clickable {
+                    timeOnly = true
+                    menuOpen = false
+                }.padding(horizontal = 6.dp, vertical = 12.dp))
             Text(
                 text = "ODO・PART・時間をすべてリセット",
                 color = AppColors.Red,
@@ -633,7 +640,7 @@ private fun RallyControlCard(modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
-                        RallyHost.resetAll()
+                        timeOnly = false
                         menuOpen = false
                     }
                     .padding(horizontal = 6.dp, vertical = 12.dp),

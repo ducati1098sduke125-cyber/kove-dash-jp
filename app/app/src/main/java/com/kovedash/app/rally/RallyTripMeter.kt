@@ -23,6 +23,8 @@ class RallyTripMeter {
 
     private var odoM = 0.0
     private var partM = 0.0
+    // AVG keeps the original trip clock when TIME alone is cleared.
+    private var timerAtMs: Long? = null
     private var startedAtMs: Long? = null
 
     private var anchor: GpsFix? = null
@@ -65,6 +67,7 @@ class RallyTripMeter {
         anchor = fix
         // A jump no bike could make is a bad fix; re-anchor and drop the segment.
         if (d / dtSec > MAX_PLAUSIBLE_SPEED_MPS) return
+        if (timerAtMs == null) timerAtMs = nowMs
         if (startedAtMs == null) startedAtMs = nowMs
         if (nowMs < pauseUntilMs) pendingRollM += d else addDistance(d)
     }
@@ -102,11 +105,16 @@ class RallyTripMeter {
         partM = 0.0
     }
 
+    fun resetTime() {
+        timerAtMs = null
+    }
+
     /** Start a new day: ODO, PART and the clock all back to zero. */
     fun resetAll(nowMs: Long) {
         odoM = 0.0
         partM = 0.0
         startedAtMs = null
+        resetTime()
         pendingRollM = 0.0
         pauseUntilMs = 0L
         adjustSumM = 0.0
@@ -117,8 +125,8 @@ class RallyTripMeter {
     fun readout(nowMs: Long): RallyReadout {
         settle(nowMs)
         val gpsOk = lastFixAtMs?.let { nowMs - it <= GPS_LOST_MS } ?: false
-        val elapsedMs = startedAtMs?.let { (nowMs - it).coerceAtLeast(0L) } ?: 0L
-        val avgKmh = if (elapsedMs >= MIN_AVG_ELAPSED_MS) odoM / 1000.0 / (elapsedMs / 3_600_000.0) else null
+        val tripMs = startedAtMs?.let { (nowMs - it).coerceAtLeast(0L) } ?: 0L
+        val avgKmh = if (tripMs >= MIN_AVG_ELAPSED_MS) odoM / 1000.0 / (tripMs / 3_600_000.0) else null
         val capFresh = capAtMs?.let { nowMs - it <= CAP_STALE_MS } ?: false
         val adjusting = nowMs < pauseUntilMs
         return RallyReadout(
@@ -126,7 +134,7 @@ class RallyTripMeter {
             partKm = partM / 1000.0,
             speedKmh = if (gpsOk) speedMps?.let { it * 3.6 } else null,
             avgKmh = avgKmh,
-            elapsedMs = elapsedMs,
+            elapsedMs = timerAtMs?.let { (nowMs - it).coerceAtLeast(0L) } ?: 0L,
             capDeg = capDeg,
             capStale = !gpsOk || !capFresh,
             gpsOk = gpsOk,
@@ -135,12 +143,13 @@ class RallyTripMeter {
         )
     }
 
-    fun saved(): RallySaved = RallySaved(odoM + pendingRollM, partM + pendingRollM, startedAtMs)
+    fun saved(): RallySaved = RallySaved(odoM + pendingRollM, partM + pendingRollM, startedAtMs, timerAtMs)
 
     fun restore(s: RallySaved) {
         odoM = s.odoM.coerceAtLeast(0.0)
         partM = s.partM.coerceAtLeast(0.0)
         startedAtMs = s.startedAtMs
+        timerAtMs = s.timerAtMs
     }
 
     private fun settle(nowMs: Long) {
@@ -192,6 +201,6 @@ data class RallyReadout(
 }
 
 /** What survives an app restart. The clock start is wall time, so TIME keeps running. */
-data class RallySaved(val odoM: Double, val partM: Double, val startedAtMs: Long?)
+data class RallySaved(val odoM: Double, val partM: Double, val startedAtMs: Long?, val timerAtMs: Long? = startedAtMs)
 
 enum class DistanceTarget(val label: String) { ODO("ODO"), PART("PART"), BOTH("ODO・PART") }
