@@ -107,11 +107,17 @@ internal fun RallyScreenContent(r: RallyReadout, weather: WeatherSource.Weather?
                 // Reserve both tile insets and a 4dp gutter on each side of TIME.
                 val available = (maxWidth - GAP * 4) * (1.35f / 5.5f) - 24.dp
                 val tileNum = remember(available, density, measurer, elapsed.length.coerceAtLeast(8)) {
-                    val sample = "8".repeat((elapsed.length - 6).coerceAtLeast(2)) + ":88:88"
+                    val samples = ('0'..'9').map { digit ->
+                        val pair = "$digit$digit"
+                        digit.toString().repeat((elapsed.length - 6).coerceAtLeast(2)) + ":$pair:$pair"
+                    }
                     with(density) {
                         (27 downTo 1).firstOrNull { size ->
                             val style = tight(KoveFonts.VT323, size.dp.toSp(), KoveColors.HotWhite)
-                            measurer.measure(sample, style, softWrap = false, maxLines = 1).size.width <= available.roundToPx()
+                            samples.all { sample ->
+                                measurer.measure(sample, style = style, softWrap = false, maxLines = 1)
+                                    .size.width <= available.roundToPx()
+                            }
                         }?.dp ?: 1.dp
                     }
                 }
