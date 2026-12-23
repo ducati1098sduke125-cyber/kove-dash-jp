@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ParkingGateTest {
+    @Test fun captureRotation() {
+        assertEquals(0.5f, captureAspect(640, 1280), 0f)
+        assertEquals(2f, captureAspect(1280, 640), 0f)
+        assertEquals(0f, captureAspect(0, 1280), 0f)
+        assertEquals(0f, captureAspect(1280, 0), 0f)
+    }
     private fun parked(): ParkingGate {
         val gate = ParkingGate()
         repeat(5) {

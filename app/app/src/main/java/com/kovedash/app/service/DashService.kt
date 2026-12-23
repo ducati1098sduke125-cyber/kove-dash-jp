@@ -412,7 +412,7 @@ class DashService : Service() {
                     Log.w(TAG, "ACTION_PROJECT_LIVE_WITH_CONSENT: no data extra, aborting")
                     return START_STICKY
                 }
-                runProjectLiveWithConsent(rc, data)
+                runProjectLiveWithConsent(rc, data, intent.getBooleanExtra(EXTRA_MAP_SHARE, false))
             }
             ACTION_STOP_PROJECTION -> stopProjectionKeepBle()
             ACTION_PROJECT_EASTER_EGG -> scope.launch { runProjectAsset(EASTER_EGG_ASSET) }
@@ -1527,9 +1527,9 @@ class DashService : Service() {
 
     // This consent is used only for the phone overlay. The regular meter
     // Presentation already has a DisplayManager virtual display.
-    private fun runProjectLiveWithConsent(resultCode: Int, data: Intent) {
+    private fun runProjectLiveWithConsent(resultCode: Int, data: Intent, mapShare: Boolean) {
         if (resultCode != android.app.Activity.RESULT_OK || ParkedMirror.active.value != null ||
-            !ParkedMirror.check(this)) return
+            !ParkedMirror.check(this, mapShare)) return
         fun restore() {
             if (Build.VERSION.SDK_INT >= 29) runCatching {
                 startForeground(NOTIF_ID, buildNotification("KoveDash", "メーター表示中"),
@@ -1546,7 +1546,7 @@ class DashService : Service() {
             }
             val manager = getSystemService(MediaProjectionManager::class.java)
             val token = requireNotNull(manager?.getMediaProjection(resultCode, data))
-            ParkedMirror.begin(this, token, ::restore)
+            ParkedMirror.begin(this, token, mapShare, ::restore)
         } catch (e: Exception) {
             restore()
             Log.w(TAG, "Screen sharing unavailable", e)
@@ -1706,6 +1706,7 @@ class DashService : Service() {
         const val ACTION_RUN_PROBE = "kovedash.RUN_PROBE"
         const val ACTION_STOP = "kovedash.STOP"
         const val ACTION_QUIT = "kovedash.QUIT" // notification Disconnect: full teardown + kill process
+        private const val EXTRA_MAP_SHARE = "kovedash.mapShare"
         const val EXTRA_RESULT_CODE = "kovedash.resultCode"
         const val EXTRA_DATA = "kovedash.data"
 
@@ -1861,9 +1862,10 @@ class DashService : Service() {
             ctx.startService(Intent(ctx, DashService::class.java).setAction(ACTION_PROJECT_LIVE))
         }
 
-        fun startProjectLiveWithConsent(ctx: Context, resultCode: Int, data: Intent) {
+        fun startProjectLiveWithConsent(ctx: Context, resultCode: Int, data: Intent, mapShare: Boolean) {
             val i = Intent(ctx, DashService::class.java)
                 .setAction(ACTION_PROJECT_LIVE_WITH_CONSENT)
+                .putExtra(EXTRA_MAP_SHARE, mapShare)
                 .putExtra(EXTRA_RESULT_CODE, resultCode)
                 .putExtra(EXTRA_DATA, data)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

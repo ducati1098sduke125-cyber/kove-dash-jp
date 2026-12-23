@@ -55,6 +55,7 @@ internal fun GoogleMapControl() {
         modifier = Modifier.fillMaxWidth(), onClick = {
             if (active) GoogleMapDisplay.stop() else dialog = true
         })
+    if (!active && Build.VERSION.SDK_INT >= 34) MapShareButton(route == null && course == null)
     val receiving by com.kovedash.app.navshare.NavNotificationListener.receiving.collectAsState()
     val turn by com.kovedash.app.navshare.NavForwarder.latest.collectAsState()
     LaunchedEffect(receiving, active) {

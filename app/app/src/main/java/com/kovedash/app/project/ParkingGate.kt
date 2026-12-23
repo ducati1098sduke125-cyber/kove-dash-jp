@@ -15,3 +15,6 @@ internal class ParkingGate {
         return now - start >= 5000
     }
 }
+
+internal fun captureAspect(width: Int, height: Int): Float =
+    if (width > 0 && height > 0) width.toFloat() / height else 0f

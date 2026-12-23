@@ -315,13 +315,13 @@ object AppHost {
     private val _dashScreen = MutableStateFlow(DashScreen.MAP)
     val dashScreen: StateFlow<DashScreen> = _dashScreen
 
-    fun requestMirror() {
+    fun requestMirror(mapShare: Boolean = false) {
         val ctx = appContext ?: return
-        if (!com.kovedash.app.project.ParkedMirror.check(ctx)) return
+        if (!com.kovedash.app.project.ParkedMirror.check(ctx, mapShare)) return
         projectionConsentRequester?.invoke { code, data ->
             if (code == android.app.Activity.RESULT_OK && data != null &&
-                com.kovedash.app.project.ParkedMirror.check(ctx)) {
-                DashService.startProjectLiveWithConsent(ctx, code, data)
+                com.kovedash.app.project.ParkedMirror.check(ctx, mapShare)) {
+                DashService.startProjectLiveWithConsent(ctx, code, data, mapShare)
             }
         }
     }

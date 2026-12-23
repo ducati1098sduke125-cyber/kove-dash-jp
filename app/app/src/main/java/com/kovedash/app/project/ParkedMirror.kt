@@ -14,7 +14,9 @@ import android.view.Surface
 import android.view.TextureView
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,6 +33,12 @@ import kotlinx.coroutines.flow.*
  * dash encoder's input surface or restart its TCP listener to switch modes. */
 internal object ParkedMirror {
     private val gate = ParkingGate()
+    private val mapGate = ParkingGate()
+    val mapReady = MutableStateFlow(false)
+    var mapMode by mutableStateOf(false)
+        private set
+    private var aspect by mutableFloatStateOf(0f)
+    val portraitMap get() = mapMode && aspect > 0f && aspect < 1f
     val ready = MutableStateFlow(false)
     val active = MutableStateFlow<MediaProjection?>(null)
     private var display: VirtualDisplay? = null
@@ -38,19 +46,24 @@ internal object ParkedMirror {
     private var callback: MediaProjection.Callback? = null
     private var restore: (() -> Unit)? = null
 
-    fun check(ctx: Context): Boolean {
+    fun check(ctx: Context, requestedMap: Boolean = mapMode): Boolean {
         val s = AppHost.state.value
         val fix = AppHost.gps.value
         val blocked = s.phase != ConnectionPhase.PROJECTING || !s.liveMode || s.projectionWaitingForUp ||
             s.showSettings || s.needsPassword || s.errorMessage != null ||
             s.wifiLink == LinkStatus.FAILED || s.bleLink == LinkStatus.FAILED ||
-            IdleVideos.guidance.value || Navigator.activeRoute.value != null ||
+            Navigator.activeRoute.value != null ||
             Navigator.preview.value != null || Navigator.gpxProgress.value?.offCourse == true ||
             ctx.getSystemService(PowerManager::class.java)?.isInteractive != true ||
             ctx.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
-        ready.value = gate.ready(SystemClock.elapsedRealtime(), fix?.speedMps, fix?.elapsedMs, blocked)
-        if (!ready.value) stop()
-        return ready.value
+        val now = SystemClock.elapsedRealtime()
+        ready.value = gate.ready(now, fix?.speedMps, fix?.elapsedMs, blocked || IdleVideos.guidance.value)
+        val mapBlocked = blocked || android.os.Build.VERSION.SDK_INT < 34 ||
+            AppHost.dashScreen.value != com.kovedash.app.DashScreen.MAP ||
+            Navigator.gpxCourse.value != null || com.kovedash.app.ui.GoogleMapDisplay.destination != null
+        mapReady.value = mapGate.ready(now, fix?.speedMps, fix?.elapsedMs, mapBlocked)
+        if (active.value != null && !(if (mapMode) mapReady.value else ready.value)) stop()
+        return if (requestedMap) mapReady.value else ready.value
     }
 
     suspend fun monitor(ctx: Context) = coroutineScope {
@@ -65,8 +78,14 @@ internal object ParkedMirror {
         }
     }
 
-    fun begin(ctx: Context, token: MediaProjection, onStop: () -> Unit) {
+    fun begin(ctx: Context, token: MediaProjection, mapShare: Boolean, onStop: () -> Unit) {
         val cb = object : MediaProjection.Callback() {
+            override fun onCapturedContentResize(width: Int, height: Int) {
+                if (active.value === token && mapShare) aspect = captureAspect(width, height)
+            }
+            override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+                if (active.value === token && mapShare && !isVisible) stop()
+            }
             override fun onStop() { if (active.value === token) stop() }
         }
         try {
@@ -77,6 +96,8 @@ internal object ParkedMirror {
         }
         callback = cb
         restore = onStop
+        aspect = 0f
+        mapMode = mapShare
         active.value = token
         check(ctx)
     }
@@ -84,6 +105,8 @@ internal object ParkedMirror {
     fun stop() {
         val token = active.value ?: return
         active.value = null
+        mapMode = false
+        aspect = 0f
         IdleVideos.interrupt()
         runCatching { display?.release() }
         display = null
@@ -99,8 +122,21 @@ internal object ParkedMirror {
 
     @Composable
     fun Content(token: MediaProjection) {
+        // Keep the same TextureView and projection token across rotations.
+        val portrait = portraitMap
+        val bounds = if (mapMode) Modifier.fillMaxSize().padding(top = 44.dp, bottom = 60.dp,
+            start = 20.dp, end = 20.dp) else Modifier.fillMaxSize()
+        Box(bounds, contentAlignment = Alignment.CenterEnd) {
+            val viewSize = if (portrait) Modifier.fillMaxHeight().aspectRatio(aspect, matchHeightConstraintsFirst = true)
+                else Modifier.fillMaxSize()
+            CaptureView(token, viewSize)
+        }
+    }
+
+    @Composable
+    private fun CaptureView(token: MediaProjection, size: Modifier) {
         AndroidView(
-            modifier = Modifier.fillMaxSize().background(Color.Black),
+            modifier = size.background(Color.Black),
             factory = { context ->
                 TextureView(context).apply {
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
@@ -122,7 +158,13 @@ internal object ParkedMirror {
                             if (active.value === token) stop()
                             return true
                         }
-                        override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) = Unit
+                        override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) {
+                            if (active.value !== token || !mapMode || w <= 0 || h <= 0) return
+                            runCatching {
+                                t.setDefaultBufferSize(w, h)
+                                ParkedMirror.display?.resize(w, h, context.resources.displayMetrics.densityDpi)
+                            }.onFailure { stop() }
+                        }
                         override fun onSurfaceTextureUpdated(t: SurfaceTexture) = Unit
                     }
                 }

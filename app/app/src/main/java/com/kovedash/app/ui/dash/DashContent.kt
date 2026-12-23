@@ -89,7 +89,13 @@ fun DashContent() {
         }
         Box(Modifier.matchParentSize().zIndex(1f)) {
             val token = mirror
-            if (token != null) ParkedMirror.Content(token)
+            if (token != null) {
+                ParkedMirror.Content(token)
+                if (ParkedMirror.portraitMap && isMap && !alert && guidance && state.notificationAccessGranted) {
+                    googleTurn?.let { GoogleTurn(it.turnLabel(), Modifier.align(Alignment.TopStart)
+                        .padding(start = 20.dp, top = 44.dp).width(350.dp)) }
+                }
+            }
             else {
 
                 if (external && destination != null) {
