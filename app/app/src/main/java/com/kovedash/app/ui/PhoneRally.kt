@@ -93,10 +93,7 @@ internal fun PhoneRallyScreen(activity: Activity) {
                         PhoneRally.confirming = true
                     }) { Text("${target.label} リセット", color = Color(0xFFFFB78D)) }
                 }
-                if (CompatRemote.prompt.isNotEmpty()) {
-                    Text(CompatRemote.prompt, color = Color.White, fontSize = 16.sp,
-                        modifier = Modifier.align(Alignment.Center).background(Color.Black).padding(12.dp))
-                }
+                ResetBanner(Modifier.align(Alignment.Center))
             }
         }
     }

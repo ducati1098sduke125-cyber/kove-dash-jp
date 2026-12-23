@@ -15,6 +15,7 @@ import com.kovedash.app.service.DashService
  * [DashService] static helpers (write). Nothing else.
  */
 object NavForwarder {
+    val latest = kotlinx.coroutines.flow.MutableStateFlow<NavUpdate?>(null)
 
     private const val TAG = "KoveDash"
 
@@ -43,6 +44,7 @@ object NavForwarder {
     private var routeMaxMeters = -1
 
     fun onUpdate(ctx: Context, update: NavUpdate) {
+        latest.value = update
         com.kovedash.app.ui.IdleVideos.guidance.value = true
         val phase = AppHost.state.value.phase
         if (phase !in USABLE) {
@@ -85,6 +87,7 @@ object NavForwarder {
     }
 
     fun onEnded(ctx: Context) {
+        latest.value = null
         com.kovedash.app.ui.IdleVideos.guidance.value = false
         Log.i(TAG, "navshare forward: nav ended → endNavi")
         lastManeuverKey = null

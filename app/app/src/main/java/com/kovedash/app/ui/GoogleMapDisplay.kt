@@ -18,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
 import com.kovedash.app.AppHost
 import com.kovedash.app.DashScreen
@@ -44,8 +46,9 @@ internal fun GoogleMapControl() {
     val course by Navigator.gpxCourse.collectAsState()
     var input by remember { mutableStateOf("") }
     var dialog by remember { mutableStateOf(false) }
+    val state by AppHost.state.collectAsState()
     val active = GoogleMapDisplay.destination != null
-    AppButton(label = if (active) "通常地図に戻す" else "Google マップ（横画面・試作）",
+    AppButton(label = if (active) "通常地図に戻す" else "Google マップ案内",
         modifier = Modifier.fillMaxWidth(), onClick = {
             if (active) GoogleMapDisplay.stop() else dialog = true
         })
@@ -54,7 +57,9 @@ internal fun GoogleMapControl() {
         title = { Text("Google マップ") },
         text = {
             Column {
-                Text("安全に停車して操作してください。目的地を入れるとナビを開始します。空欄で地図のみ開きます。端末により別画面で起動できない場合があります。")
+                Text("停車中に設定してください。スマホでナビを開始すると、通知から読み取れた案内を通常地図に表示します。Google の地図やルート線は転送しません。")
+                if (!state.notificationAccessGranted) TextButton(onClick = { AppHost.openNotificationAccessSettings() }) { Text("通知へのアクセスを許可する") }
+                Text("空欄の場合はスマホで目的地を選択してください。")
                 OutlinedTextField(value = input, onValueChange = { input = it.take(200) },
                     singleLine = true, label = { Text("目的地（任意）") })
                 if (route != null || course != null) Text("先にKoveDashのルート案内・GPXを終了してください。")
@@ -62,17 +67,18 @@ internal fun GoogleMapControl() {
         }, confirmButton = {
             TextButton(enabled = route == null && course == null, onClick = {
                 dialog = false
-                AppHost.setDashScreen(DashScreen.MAP)
-                GoogleMapDisplay.status = "横画面の起動を確認中…"
-                GoogleMapDisplay.destination = input.trim()
-            }) { Text("メーターで試す") }
-        }, dismissButton = {
-            TextButton(onClick = {
-                dialog = false
+                GoogleMapDisplay.stop()
                 runCatching { ctx.startActivity(mapsIntent(ctx, input.trim())) }.onFailure {
                     GoogleMapDisplay.stop("Google マップを開けませんでした。")
                 }
-            }) { Text("スマホで開く") }
+            }) { Text("スマホでナビ") }
+        }, dismissButton = {
+            TextButton(enabled = route == null && course == null, onClick = {
+                dialog = false
+                AppHost.setDashScreen(DashScreen.MAP)
+                GoogleMapDisplay.status = "横画面の起動を確認中…"
+                GoogleMapDisplay.destination = input.trim()
+            }) { Text("横画面を試す") }
         })
 }
 
@@ -90,7 +96,7 @@ private class MapTexture(ctx: Context, val destination: String) : TextureView(ct
     private val main = Handler(Looper.getMainLooper())
     private var frames = 0
     private val timeout = Runnable {
-        if (frames < 2 && display != null) fail()
+        if (frames < 2 && display != null) fail("10秒以内に映像が届きませんでした")
     }
     init { surfaceTextureListener = this }
     fun close() {
@@ -100,9 +106,9 @@ private class MapTexture(ctx: Context, val destination: String) : TextureView(ct
         output?.release()
         output = null
     }
-    private fun fail() {
+    private fun fail(reason: String = "横画面を起動できません") {
         close()
-        GoogleMapDisplay.stop("横画面を起動できません。通常地図に戻しました。スマホでのナビも選べます。")
+        GoogleMapDisplay.stop("$reason。通常地図に戻しました。「スマホでナビ」をお試しください。")
     }
     override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) {
         frames = 0
@@ -117,7 +123,7 @@ private class MapTexture(ctx: Context, val destination: String) : TextureView(ct
             val id = vd.display.displayId
             val intent = mapsIntent(context, destination)
             if (Build.VERSION.SDK_INT >= 29) {
-                check(context.getSystemService(android.app.ActivityManager::class.java).isActivityStartAllowedOnDisplay(context, id, intent))
+                if (!context.getSystemService(android.app.ActivityManager::class.java).isActivityStartAllowedOnDisplay(context, id, intent)) return fail("端末が別画面での起動を許可していません")
             }
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(id)
             context.startActivity(intent, options.toBundle())
@@ -143,4 +149,14 @@ private class MapTexture(ctx: Context, val destination: String) : TextureView(ct
 internal fun GoogleMapLayer(destination: String, modifier: Modifier) {
     AndroidView(modifier = modifier, factory = { MapTexture(it, destination) },
         onRelease = { it.close() })
+}
+
+@Composable
+internal fun GoogleTurn(label: String, modifier: Modifier) {
+    Surface(modifier.widthIn(max = 390.dp), color = Color(0xF2112530),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)) {
+        Text(label, Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            color = Color.White, fontSize = 19.sp, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
 }

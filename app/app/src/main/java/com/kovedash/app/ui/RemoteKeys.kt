@@ -259,9 +259,17 @@ private fun RemoteAssignments() {
                 })
             }
             if (CompatRemote.enabled) {
-                Text("前面でのラリー転送中・操作テスト中は本体音量キーや他のイヤホンも反応します。音楽を停止してお試しください。")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("車両ラリー表示中は他アプリ使用時も受信", Modifier.weight(1f))
+                    Switch(checked = CompatRemote.background, onCheckedChange = {
+                        CompatRemote.background = it
+                        p.edit().putBoolean("background", it).apply()
+                    })
+                }
+                Text("本体の音量キーや他のイヤホンにも反応します。音楽アプリの操作に戻すには互換モードをOFFにしてください。")
+                if (CompatRemote.background) PrioritySettings()
                 Text("＋／－でODOを10m補正。中央を短く押し、確認が出たら3秒以内に＋でリセット、－で取消。中央長押しは不要です。")
-                if (CompatRemote.prompt.isNotEmpty()) Text(CompatRemote.prompt, fontWeight = FontWeight.Bold)
+                ResetBanner()
             } else {
                 Text("＋／－でODOを10mずつ補正。中央短押しでメニューを開き、＋／－で選択、中央で決定、長押しで戻ります。")
                 Text("メニューを閉じて中央を2秒以上押して離すと、選択した距離をリセットします。経過時間は残ります。")

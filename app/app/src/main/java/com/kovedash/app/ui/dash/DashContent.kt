@@ -1,5 +1,6 @@
 // Added by k-tetsuhiro for kove-dash-jp (2026): projected screen switch (map / rally).
 package com.kovedash.app.ui.dash
+import com.kovedash.app.navshare.turnLabel
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
@@ -50,6 +51,7 @@ fun DashContent() {
         }
         opening = false
     }
+    CompatRemote.Attach(onMeter = true)
     val mirror by ParkedMirror.active.collectAsState()
     val screen by AppHost.dashScreen.collectAsState()
     val state by AppHost.state.collectAsState()
@@ -70,6 +72,7 @@ fun DashContent() {
     val track = MapMusic.read(showMapTrack(enabled, state.notificationAccessGranted, isMap,
         mirror != null, alert || callout || guidance, menu.selected != null))
     val destination = GoogleMapDisplay.destination
+    val googleTurn by com.kovedash.app.navshare.NavForwarder.latest.collectAsState()
     val external = isMap && mirror == null && route == null && course == null && !alert
     DisposableEffect(Unit) { onDispose { GoogleMapDisplay.stop() } }
     if (destination != null && !external) SideEffect { GoogleMapDisplay.stop() }
@@ -94,6 +97,9 @@ fun DashContent() {
                         top = 44.dp, bottom = if (track == null) 60.dp else 92.dp))
                 } else {
                     IdleOverlay(screen)
+                }
+                if (external && guidance && destination == null && menu.selected == null && state.notificationAccessGranted) {
+                    googleTurn?.let { GoogleTurn(it.turnLabel(), Modifier.align(Alignment.TopCenter).padding(top = 44.dp)) }
                 }
                 if (track != null) {
                     val position = if (destination != null) Modifier.align(Alignment.BottomCenter).padding(bottom = 60.dp)

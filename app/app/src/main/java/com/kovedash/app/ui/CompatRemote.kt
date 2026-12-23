@@ -19,9 +19,13 @@ import com.kovedash.app.rally.RallyHost
 import com.kovedash.app.rally.RallyTripMeter
 import com.kovedash.app.service.ConnectionPhase
 
-/** User-enabled, foreground rally controls for headsets without HID device IDs. */
+/** User-enabled, display-scoped rally controls for headsets without HID device IDs. */
 internal object CompatRemote {
     var enabled by mutableStateOf(false)
+    var background by mutableStateOf(false)
+    var vehicle by mutableStateOf(false)
+        private set
+    var deadline by mutableLongStateOf(0L)
     var resumed by mutableStateOf(false)
     var prompt by mutableStateOf("")
     private val sequence = CompatSequence()
@@ -36,7 +40,13 @@ internal object CompatRemote {
         prompt = ""
     }
 
-    fun stop() {
+    fun pausePhone() {
+        resumed = false
+        if (!vehicle || !background) stop()
+    }
+
+    private fun stop() {
+        vehicle = false
         val old = session
         session = null
         old?.release()
@@ -45,9 +55,11 @@ internal object CompatRemote {
     }
 
     private fun allowed(ctx: Context): Boolean {
-        if (!enabled || !resumed || ParkedMirror.active.value != null ||
+        if (!enabled || (!resumed && !(vehicle && background)) || ParkedMirror.active.value != null ||
             !RemoteKeys.prefs(ctx).getBoolean("rallyOdo", true)) return false
-        return if (AppHost.state.value.showSettings) RemoteKeys.testing && RemoteKeys.rallyTest
+        if (vehicle && (AppHost.state.value.phase != ConnectionPhase.PROJECTING ||
+            AppHost.dashScreen.value != DashScreen.RALLY || AppHost.state.value.showSettings)) return false
+        return if (AppHost.state.value.showSettings) resumed && RemoteKeys.testing && RemoteKeys.rallyTest
             else DashSwitches.rallyInputAllowed() && DashSwitches.menu.value.selected == null
     }
 
@@ -61,7 +73,7 @@ internal object CompatRemote {
         if (result == CompatResult.IGNORE) return
         val target = RemoteKeys.target(ctx)
         val message = when (result) {
-            CompatResult.ASK -> "${target.label} リセット？  ＋ 決定 / － 取消（3秒）"
+            CompatResult.ASK -> "${target.label} をリセットしますか？"
             CompatResult.RESET -> "${target.label} リセット"
             CompatResult.CANCEL -> "取消"
             CompatResult.PLUS -> "ODO ＋0.01 km"
@@ -69,6 +81,7 @@ internal object CompatRemote {
             else -> return
         }
         if (result == CompatResult.ASK) {
+            deadline = now + 3000L
             prompt = message
             handler.postDelayed(expire, 3001)
         } else clear()
@@ -132,7 +145,7 @@ internal object CompatRemote {
     }
 
     @Composable
-    fun Attach() {
+    fun Attach(onMeter: Boolean = false) {
         val ctx = LocalContext.current.applicationContext
         val state by AppHost.state.collectAsState()
         val screen by AppHost.dashScreen.collectAsState()
@@ -144,13 +157,20 @@ internal object CompatRemote {
         val live = !state.showSettings && rallySourceAllowed(PhoneRally.active, PhoneRally.confirming,
             state.phase == ConnectionPhase.PROJECTING, screen == DashScreen.RALLY, state.errorMessage != null) &&
             !guidance && route == null && progress?.offCourse != true && !state.needsPassword
-        if (enabled && resumed && mirror == null && (test || live)) {
-            DisposableEffect(test, PhoneRally.active) {
+        val car = vehicleRemoteActive(enabled, state.phase == ConnectionPhase.PROJECTING,
+            screen == DashScreen.RALLY, !live || mirror != null, resumed, background)
+        val phone = enabled && resumed && mirror == null && (test || (PhoneRally.active && live))
+        if (if (onMeter) car else phone) {
+            DisposableEffect(test, onMeter, PhoneRally.active) {
+                stop()
+                vehicle = onMeter
                 runCatching { start(ctx) }.onFailure {
-                    stop()
+                    session?.release()
+                    session = null
                     android.util.Log.w("KoveDash", "Media session unavailable", it)
                 }
-                onDispose { stop() }
+                val owner = session
+                onDispose { if (session === owner && vehicle == onMeter) stop() }
             }
         }
     }

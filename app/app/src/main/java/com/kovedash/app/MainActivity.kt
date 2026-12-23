@@ -46,8 +46,7 @@ import com.kovedash.app.ui.theme.KoveTheme
 class MainActivity : ComponentActivity() {
     override fun onPause() {
         com.kovedash.app.ui.RemoteKeys.cancel()
-        CompatRemote.resumed = false
-        CompatRemote.stop()
+        CompatRemote.pausePhone()
         super.onPause()
     }
 
@@ -134,6 +133,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         CompatRemote.enabled = com.kovedash.app.ui.RemoteKeys.prefs(this).getBoolean("compat", false)
+        CompatRemote.background = com.kovedash.app.ui.RemoteKeys.prefs(this).getBoolean("background", false)
         CompatRemote.resumed = true
         // Re-check Notification Access — the user may have just returned from the system
         // settings screen we deep-linked them to, so the "grant" prompt should clear.

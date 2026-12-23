@@ -51,7 +51,10 @@ class NavNotificationListener : NotificationListenerService() {
         if (BuildConfig.DEBUG && n != null) {
             Log.d(TAG, "navshare notif extras: ${n.extras.keySet().joinToString(",")}")
         }
-        if (n == null || !ongoing || !localOnly) return
+        if (n == null || !ongoing || !localOnly) {
+            if (activeNavKey == sbn.key) onNotificationRemoved(sbn)
+            return
+        }
         val icon = readArrow(n)
         if (icon == null) {
             Log.i(TAG, "navshare icon: none readable")
@@ -61,6 +64,7 @@ class NavNotificationListener : NotificationListenerService() {
         }
         val update = NavNotificationParser.parse(n.extras, classifier, icon)
         if (update == null) {
+            if (sbn.key == activeNavKey) NavForwarder.latest.value = null
             Log.i(TAG, "navshare: parse=null (no usable maneuver/distance) — skipping")
             return
         }
@@ -97,12 +101,14 @@ class NavNotificationListener : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        if (activeNavKey != null) NavForwarder.onEnded(applicationContext)
         Log.i(TAG, "navshare listener disconnected")
         activeNavKey = null
         if (instance === this) instance = null
     }
 
     override fun onDestroy() {
+        if (instance === this && activeNavKey != null) NavForwarder.onEnded(applicationContext)
         if (instance === this) instance = null
         super.onDestroy()
     }

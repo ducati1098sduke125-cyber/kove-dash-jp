@@ -66,8 +66,7 @@ internal fun SwitchOverlay() {
     val question = CompatRemote.prompt
     if (question.isNotEmpty() && DashSwitches.rallyInputAllowed()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(question, color = Color.White, fontSize = 16.sp,
-                modifier = Modifier.background(Color(0xED111820), RoundedCornerShape(10.dp)).padding(10.dp))
+            ResetBanner()
         }
         return
     }

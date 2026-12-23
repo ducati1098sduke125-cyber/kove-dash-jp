@@ -23,3 +23,7 @@ internal class CompatSequence {
         }
     }
 }
+
+internal fun vehicleRemoteActive(enabled: Boolean, projecting: Boolean, rally: Boolean,
+                                blocked: Boolean, foreground: Boolean, background: Boolean) =
+    enabled && projecting && rally && !blocked && (foreground || background)
