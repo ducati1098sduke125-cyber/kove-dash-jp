@@ -177,7 +177,7 @@ internal object CompatRemote {
             !guidance && route == null && progress?.offCourse != true && !state.needsPassword
         val car = vehicleRemoteActive(enabled, state.phase == ConnectionPhase.PROJECTING,
             screen == DashScreen.RALLY, !live || mirror != null, resumed, background)
-        val map = enabled && screen == DashScreen.MAP && state.phase == ConnectionPhase.PROJECTING &&
+        val map = enabled && screen != DashScreen.RALLY && state.phase == ConnectionPhase.PROJECTING &&
             (resumed || mapBackground) && !state.showSettings && !state.needsPassword &&
             !PhoneRally.active && mirror == null && GoogleMapDisplay.destination == null &&
             state.errorMessage == null && progress?.offCourse != true

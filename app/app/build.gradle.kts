@@ -16,7 +16,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.0.1"
+        versionName = "1.3"
 
         // Mapbox public access token (pk.*) read from local.properties so we never
         // commit it. Exposed at runtime via BuildConfig.MAPBOX_PUBLIC_TOKEN.

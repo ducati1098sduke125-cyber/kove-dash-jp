@@ -73,7 +73,7 @@ fun DashContent() {
         mirror != null, alert || callout || guidance, menu.selected != null))
     val destination = GoogleMapDisplay.destination
     val googleTurn by com.kovedash.app.navshare.NavForwarder.latest.collectAsState()
-    val external = isMap && mirror == null && route == null && course == null && !alert
+    val external = screen != DashScreen.RALLY && mirror == null && route == null && course == null && !alert
     DisposableEffect(Unit) { onDispose { GoogleMapDisplay.stop() } }
     if (destination != null && !external) SideEffect { GoogleMapDisplay.stop() }
     Box(Modifier.fillMaxSize()) {
@@ -86,6 +86,7 @@ fun DashContent() {
                 FrameKeepAlivePip(tick)
             } else NavMap(keepAlive = true, autoFollow = true)
             DashScreen.RALLY -> RallyScreen()
+            DashScreen.HYBRID -> HybridMeter()
         }
         Box(Modifier.matchParentSize().zIndex(1f)) {
             val token = mirror
@@ -102,10 +103,10 @@ fun DashContent() {
                     GoogleMapLayer(destination, Modifier.matchParentSize().padding(
                         top = 44.dp, bottom = if (track == null) 60.dp else 92.dp))
                 } else {
-                    IdleOverlay(screen)
+                    Box(Modifier.fillMaxSize().padding(end = if (screen == DashScreen.HYBRID) HYBRID_PANEL else 0.dp)) { IdleOverlay(screen) }
                 }
                 if (external && guidance && destination == null && menu.selected == null && state.notificationAccessGranted) {
-                    googleTurn?.let { GoogleTurn(it.turnLabel(), Modifier.align(Alignment.TopCenter).padding(top = 44.dp)) }
+                    googleTurn?.let { GoogleTurn(it.turnLabel(), Modifier.align(Alignment.TopCenter).padding(top = 44.dp, end = if (screen == DashScreen.HYBRID) HYBRID_PANEL else 0.dp)) }
                 }
                 if (track != null) {
                     val position = if (destination != null) Modifier.align(Alignment.BottomCenter).padding(bottom = 60.dp)

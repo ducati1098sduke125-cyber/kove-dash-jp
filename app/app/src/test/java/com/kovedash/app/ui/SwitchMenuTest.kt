@@ -14,8 +14,8 @@ class SwitchMenuTest {
         assertEquals(menu to MenuAction.RALLY, next.press(SwitchKey.SET, false))
         assertEquals(menu to null, next.press(SwitchKey.BACK, false))
         assertEquals(0, menu.press(SwitchKey.UP, true).first.selected)
-        assertEquals(4, menu.press(SwitchKey.UP, false).first.selected)
-        assertEquals(0, SwitchMenu(4).press(SwitchKey.DOWN, false).first.selected)
+        assertEquals(5, menu.press(SwitchKey.UP, false).first.selected)
+        assertEquals(0, SwitchMenu(5).press(SwitchKey.DOWN, false).first.selected)
     }
 
     @Test fun duplicateBindingMoves() {

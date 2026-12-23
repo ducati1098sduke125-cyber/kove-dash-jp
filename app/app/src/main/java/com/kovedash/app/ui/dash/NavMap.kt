@@ -2,6 +2,8 @@
 package com.kovedash.app.ui.dash
 
 import android.graphics.Bitmap
+import com.kovedash.app.ride.Rides
+import com.kovedash.app.ride.Sample
 import com.kovedash.app.DashView
 import com.kovedash.app.ui.GsiCredit
 import com.mapbox.maps.extension.style.layers.generated.rasterLayer
@@ -221,6 +223,21 @@ fun NavMap(
             0.0, 0.0,
         )
         mv.mapboxMap.easeTo(cam, MapAnimationOptions.mapAnimationOptions { duration(700L) })
+    }
+
+    val trail by Rides.line.collectAsState()
+    LaunchedEffect(trail, mapView) {
+        val mv = mapView ?: return@LaunchedEffect
+        mv.mapboxMap.getStyle { style -> renderTrail(style, Rides.line.value) }
+        // Only frame a saved ride on the phone. Never move the vehicle's follow camera.
+        if (autoFollow || !publishZoom || trail.size < 2 || Rides.state.value.active != null ||
+            activeRoute != null || shownPreview != null || gpxCourse != null ||
+            AppHost.state.value.phase == com.kovedash.app.service.ConnectionPhase.PROJECTING) return@LaunchedEffect
+        delay(300)
+        val box = CoordinateBounds(Point.fromLngLat(trail.minOf { it.lon }, trail.minOf { it.lat }),
+            Point.fromLngLat(trail.maxOf { it.lon }, trail.maxOf { it.lat }))
+        val cam = mv.mapboxMap.cameraForCoordinateBounds(box, EdgeInsets(110.0, 50.0, 160.0, 50.0), null, null)
+        mv.mapboxMap.easeTo(cam, MapAnimationOptions.mapAnimationOptions { duration(600L) })
     }
 
     // GPX course line (adventure mode). Re-render on load/clear. On the in-app map
@@ -825,6 +842,7 @@ private fun setupMap(mv: MapView, style: Style, view: DashView, dash: Boolean) {
     style.localizeLabels(MAP_LABEL_LOCALE)
     applyTiles(style, view)
     applyPuck(mv)
+    renderTrail(style, Rides.line.value)
     val preview = if (dash) null else Navigator.preview.value
     renderRouteLine(style, if (preview == null) Navigator.activeRoute.value else null)
     renderPreviewLines(style, preview)
@@ -853,10 +871,48 @@ private fun applyTiles(style: Style, view: DashView) {
                 rasterFadeDuration(0.0)
             }
             // getStyle callbacks can already have installed a navigation overlay.
-            val anchor = listOf(PREVIEW_ALT_CASING_LAYER_ID, PREVIEW_SEL_CASING_LAYER_ID,
+            val anchor = listOf(TRAIL_LAYER, PREVIEW_ALT_CASING_LAYER_ID, PREVIEW_SEL_CASING_LAYER_ID,
                 GPX_LAYER_ID, ROUTE_LAYER_ID, LocationComponentConstants.LOCATION_INDICATOR_LAYER)
                 .firstOrNull { style.styleLayerExists(it) }
             if (anchor == null) style.addLayer(layer) else style.addLayerBelow(layer, anchor)
         }.onFailure { android.util.Log.w("KoveDash", "GSI layer unavailable", it) }
     }
+}
+
+private const val TRAIL_LAYER = "kove.ride.line"
+private const val TRAIL_SOURCE = "kove.ride.source"
+
+private fun renderTrail(style: Style, samples: List<Sample>) {
+    val features = mutableListOf<Feature>()
+    val segment = mutableListOf<Point>()
+    fun flush() {
+        if (segment.size >= 2) features.add(Feature.fromGeometry(LineString.fromLngLats(segment.toList())))
+        segment.clear()
+    }
+    for (p in samples) {
+        if (p.split) flush()
+        segment.add(Point.fromLngLat(p.lon, p.lat))
+    }
+    flush()
+    if (features.isEmpty()) {
+        if (style.styleLayerExists(TRAIL_LAYER)) style.removeStyleLayer(TRAIL_LAYER)
+        if (style.styleSourceExists(TRAIL_SOURCE)) style.removeStyleSource(TRAIL_SOURCE)
+        return
+    }
+    val collection = FeatureCollection.fromFeatures(features)
+    val existing = style.getSourceAs<GeoJsonSource>(TRAIL_SOURCE)
+    if (existing != null) {
+        existing.featureCollection(collection)
+        return
+    }
+    style.addSource(geoJsonSource(TRAIL_SOURCE) { featureCollection(collection) })
+    val layer = lineLayer(TRAIL_LAYER, TRAIL_SOURCE) {
+        lineColor("#D81172")
+        lineWidth(4.0)
+        lineCap(LineCap.ROUND)
+        lineJoin(LineJoin.ROUND)
+    }
+    val anchor = listOf(PREVIEW_ALT_CASING_LAYER_ID, GPX_LAYER_ID, ROUTE_LAYER_ID,
+        LocationComponentConstants.LOCATION_INDICATOR_LAYER).firstOrNull { style.styleLayerExists(it) }
+    if (anchor == null) style.addLayer(layer) else style.addLayerBelow(layer, anchor)
 }

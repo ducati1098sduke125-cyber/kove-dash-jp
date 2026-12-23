@@ -11,7 +11,7 @@ class RemotePressTest {
         val opened = testMenu(closed, defaultRemoteAction(1)).first
         assertEquals(0, opened.selected)
         assertEquals(1, testMenu(opened, defaultRemoteAction(2, menuOpen = true)).first.selected)
-        assertEquals(4, testMenu(opened, defaultRemoteAction(0, menuOpen = true)).first.selected)
+        assertEquals(5, testMenu(opened, defaultRemoteAction(0, menuOpen = true)).first.selected)
         for (slot in 0..2) assertEquals(slot, defaultRemoteAction(slot, map = false))
     }
 

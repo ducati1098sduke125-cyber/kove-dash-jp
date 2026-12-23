@@ -56,6 +56,7 @@ object AppHost {
 
     fun attach(context: Context) {
         appContext = context.applicationContext
+        com.kovedash.app.ride.Rides.init(context.applicationContext)
         com.kovedash.app.net.NavigationHttp.connectivity =
             context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
         settings = KoveSettings(context.applicationContext).also { s ->
@@ -360,4 +361,4 @@ object AppHost {
 }
 
 /** The projected screen: the Mapbox map, or the rally trip meter (ODO / CAP / …). */
-enum class DashScreen { MAP, RALLY }
+enum class DashScreen { MAP, RALLY, HYBRID }

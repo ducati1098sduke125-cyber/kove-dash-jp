@@ -117,7 +117,8 @@ fun SettingsScreen(
             MapPicker()
             GroupLabel("地図・音楽情報")
             MusicSettings(state.notificationAccessGranted)
-            MapDisplayCheck()
+            GroupLabel("走行ログ")
+            RideControls()
 
             GroupLabel("Bluetoothリモコン・BT13")
             RemoteSettings()

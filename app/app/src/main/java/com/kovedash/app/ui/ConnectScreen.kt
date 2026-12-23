@@ -32,6 +32,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Text
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -114,7 +116,7 @@ fun ConnectScreen(
     LaunchedEffect(state.errorMessage) { if (state.errorMessage != null) sheetExpanded = true }
     // With the dash on the rally screen, the turn-card slot carries the ODO controls instead.
     val dashScreen by AppHost.dashScreen.collectAsState()
-    val showRally = linked && dashScreen == DashScreen.RALLY
+    val showRally = linked && dashScreen != DashScreen.MAP
 
     val sheet: @Composable (Modifier, Shape) -> Unit = { modifier, shape ->
         ConnectionSheet(
@@ -147,7 +149,7 @@ fun ConnectScreen(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(AppColors.Surface2)) {
         if (maxWidth > maxHeight) {
-            LandscapeLayout(panelWidth = min(SIDE_PANEL_MAX, maxWidth * 0.45f), showRally, topChrome, sheet)
+            LandscapeLayout(panelWidth = min(SIDE_PANEL_MAX, maxWidth * 0.45f), showRally && !sheetExpanded, topChrome, sheet)
         } else {
             PortraitLayout(showRally, topChrome, sheet)
         }
@@ -345,112 +347,112 @@ private fun ConnectionSheet(
             CollapsedSheetRow(state, dashScreen, onConnect, onProject, onStopProjection, onDisconnect)
             return@BottomSheet
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StateDot(color = dotColor(state))
-            Box(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = headlineFor(state),
-                    color = AppColors.Ink,
-                    fontFamily = AppFonts.Sans,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 17.sp,
-                )
-                Text(
-                    text = subtitleFor(state, dashScreen),
-                    color = AppColors.Ink2,
-                    fontFamily = AppFonts.Sans,
-                    fontSize = 13.sp,
-                )
-            }
-            if (isWorking(state.phase)) {
-                AppButton(label = "キャンセル", tone = ButtonTone.Text, onClick = onDisconnect)
-            }
-        }
-
-        if (state.phase != ConnectionPhase.IDLE) {
-            Box(Modifier.height(14.dp))
-            LinkRows(state)
-            val internet by com.kovedash.app.net.DashInternet.status.collectAsState()
-            if (internet.isNotEmpty()) Text(internet, color = AppColors.Ink2, fontSize = 13.sp)
-        }
-
-        ActivationNotice(state)
-
-        if (state.errorMessage != null) {
-            Box(Modifier.height(12.dp))
-            WarningBox(text = state.errorMessage)
-        }
-
-        when (state.phase) {
-            ConnectionPhase.IDLE, ConnectionPhase.ERROR -> {
-                Box(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (state.bleLink == LinkStatus.OFF) {
-                        AppButton(
-                            label = "Bluetooth をオンにする",
-                            tone = ButtonTone.Outline,
-                            onClick = AppHost::requestBluetoothEnable,
-                        )
-                    }
-                    AppButton(
-                        label = "接続",
-                        onClick = onConnect,
-                        modifier = Modifier.weight(1f),
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StateDot(color = dotColor(state))
+                Box(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = headlineFor(state),
+                        color = AppColors.Ink,
+                        fontFamily = AppFonts.Sans,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 17.sp,
+                    )
+                    Text(
+                        text = subtitleFor(state, dashScreen),
+                        color = AppColors.Ink2,
+                        fontFamily = AppFonts.Sans,
+                        fontSize = 13.sp,
                     )
                 }
-            }
-            in LINKED -> {
-                Box(Modifier.height(14.dp))
-                MeterScreenPicker(
-                    selected = dashScreen,
-                    showing = state.phase == ConnectionPhase.PROJECTING,
-                    onSelect = AppHost::setDashScreen,
-                )
-                if (state.phase == ConnectionPhase.PROJECTING) {
-                    val sharing by com.kovedash.app.project.ParkedMirror.active.collectAsState()
-                    if (dashScreen == DashScreen.MAP && sharing == null) GoogleMapControl()
-                    if (GoogleMapDisplay.destination == null) MirrorControl()
-                    val idle by IdleVideos.status.collectAsState()
-                    Text("停車・低速アニメーション　$idle", color = AppColors.Ink2, fontSize = 12.sp)
+                if (isWorking(state.phase)) {
+                    AppButton(label = "キャンセル", tone = ButtonTone.Text, onClick = onDisconnect)
                 }
+            }
+
+            if (state.phase != ConnectionPhase.IDLE) {
                 Box(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (state.liveMode) {
+                LinkRows(state)
+                val internet by com.kovedash.app.net.DashInternet.status.collectAsState()
+                if (internet.isNotEmpty()) Text(internet, color = AppColors.Ink2, fontSize = 13.sp)
+            }
+
+            ActivationNotice(state)
+
+            if (state.errorMessage != null) {
+                Box(Modifier.height(12.dp))
+                WarningBox(text = state.errorMessage)
+            }
+
+            when (state.phase) {
+                ConnectionPhase.IDLE, ConnectionPhase.ERROR -> {
+                    Box(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (state.bleLink == LinkStatus.OFF) {
+                            AppButton(
+                                label = "Bluetooth をオンにする",
+                                tone = ButtonTone.Outline,
+                                onClick = AppHost::requestBluetoothEnable,
+                            )
+                        }
                         AppButton(
-                            label = "表示をやめる",
-                            tone = ButtonTone.Danger,
-                            onClick = onStopProjection,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        AppButton(
-                            label = "メーターに表示",
-                            tone = ButtonTone.Tonal,
-                            onClick = onProject,
-                            enabled = canShowOnMeter(state),
+                            label = "接続",
+                            onClick = onConnect,
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    AppButton(label = "切断", tone = ButtonTone.Outline, onClick = onDisconnect)
                 }
-                // Activated earlier, Wi-Fi turned off since: widgets still run over BLE, only
-                // the video needs it. Say why the button is grey.
-                if (!state.liveMode && !state.needsWifiActivation && state.wifiLink == LinkStatus.OFF) {
-                    Box(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "メーターに表示するには Wi-Fi が必要です",
-                            color = AppColors.Ink2,
-                            fontFamily = AppFonts.Sans,
-                            fontSize = 12.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        AppButton(label = "Wi-Fi をオンにする", tone = ButtonTone.Text, onClick = AppHost::openWifiPanel)
+                in LINKED -> {
+                    Box(Modifier.height(14.dp))
+                    MeterScreenPicker(
+                        selected = dashScreen,
+                        showing = state.phase == ConnectionPhase.PROJECTING,
+                        onSelect = AppHost::setDashScreen,
+                    )
+                    if (state.phase == ConnectionPhase.PROJECTING) {
+                        val idle by IdleVideos.status.collectAsState()
+                        Text("停車・低速アニメーション　$idle", color = AppColors.Ink2, fontSize = 12.sp)
+                    }
+                    Box(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (state.liveMode) {
+                            AppButton(
+                                label = "表示をやめる",
+                                tone = ButtonTone.Danger,
+                                onClick = onStopProjection,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            AppButton(
+                                label = "メーターに表示",
+                                tone = ButtonTone.Tonal,
+                                onClick = onProject,
+                                enabled = canShowOnMeter(state),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        AppButton(label = "切断", tone = ButtonTone.Outline, onClick = onDisconnect)
+                    }
+                    // Activated earlier, Wi-Fi turned off since: widgets still run over BLE, only
+                    // the video needs it. Say why the button is grey.
+                    if (!state.liveMode && !state.needsWifiActivation && state.wifiLink == LinkStatus.OFF) {
+                        Box(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "メーターに表示するには Wi-Fi が必要です",
+                                color = AppColors.Ink2,
+                                fontFamily = AppFonts.Sans,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            AppButton(label = "Wi-Fi をオンにする", tone = ButtonTone.Text, onClick = AppHost::openWifiPanel)
+                        }
                     }
                 }
+                else -> Unit  // working phases: the cancel button in the header row is enough
             }
-            else -> Unit  // working phases: the cancel button in the header row is enough
+            RideControls()
         }
     }
 }
@@ -510,6 +512,7 @@ private fun CollapsedSheetRow(
 ) {
     val linked = state.phase in LINKED
     val wifiOffBlocking = linked && state.needsWifiActivation && state.wifiLink == LinkStatus.OFF
+    val logState by com.kovedash.app.ride.Rides.state.collectAsState()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -518,7 +521,7 @@ private fun CollapsedSheetRow(
             StateDot(color = dotColor(state))
             Box(Modifier.width(12.dp))
             Text(
-                text = headlineFor(state),
+                text = if (logState.active != null) "● 記録中　" + headlineFor(state) else headlineFor(state),
                 color = AppColors.Ink,
                 fontFamily = AppFonts.Sans,
                 fontWeight = FontWeight.Medium,

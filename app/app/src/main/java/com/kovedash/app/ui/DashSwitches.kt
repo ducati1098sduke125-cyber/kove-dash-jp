@@ -126,7 +126,7 @@ internal object DashSwitches {
 
     fun mapInputAllowed(): Boolean {
         val state = AppHost.state.value
-        return state.phase == ConnectionPhase.PROJECTING && AppHost.dashScreen.value == DashScreen.MAP &&
+        return state.phase == ConnectionPhase.PROJECTING && AppHost.dashScreen.value != DashScreen.RALLY &&
             !state.showSettings && !state.needsPassword && state.errorMessage == null &&
             !PhoneRally.active && ParkedMirror.active.value == null && GoogleMapDisplay.destination == null &&
             Navigator.gpxProgress.value?.offCourse != true && learning.value == null
@@ -135,7 +135,7 @@ internal object DashSwitches {
     fun press(key: SwitchKey, direct: MenuAction? = null) {
         IdleVideos.interrupt()
         if (direct != null && (direct == MenuAction.IN || direct == MenuAction.OUT) &&
-            AppHost.dashScreen.value == DashScreen.MAP) {
+            AppHost.dashScreen.value != DashScreen.RALLY) {
             if (!mapInputAllowed()) return
             close()
             AppHost.remoteZoom(zoomStep(AppHost.mapZoom.value, direct))
@@ -156,15 +156,16 @@ internal object DashSwitches {
         main.removeCallbacks(expire)
         if (next.selected != null) main.postDelayed(expire, 7000)
         when (action) {
+            MenuAction.HYBRID -> AppHost.setDashScreen(DashScreen.HYBRID)
             MenuAction.RALLY -> AppHost.setDashScreen(DashScreen.RALLY)
             MenuAction.MAP -> AppHost.setDashScreen(DashScreen.MAP)
             MenuAction.STYLE -> {
                 AppHost.cycleDashView()
-                AppHost.setDashScreen(DashScreen.MAP)
+                if (AppHost.dashScreen.value == DashScreen.RALLY) AppHost.setDashScreen(DashScreen.MAP)
             }
             MenuAction.IN, MenuAction.OUT -> {
                 AppHost.remoteZoom(zoomStep(AppHost.mapZoom.value, action))
-                AppHost.setDashScreen(DashScreen.MAP)
+                if (AppHost.dashScreen.value == DashScreen.RALLY) AppHost.setDashScreen(DashScreen.MAP)
             }
             null -> Unit
         }

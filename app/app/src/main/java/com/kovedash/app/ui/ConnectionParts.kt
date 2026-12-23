@@ -270,6 +270,7 @@ private fun MeterIcon(color: Color, size: Dp = 16.dp) {
 internal fun DashScreen.meterName(): String = when (this) {
     DashScreen.MAP -> "地図"
     DashScreen.RALLY -> "ラリーメーター"
+    DashScreen.HYBRID -> "ハイブリッド"
 }
 
 /**
@@ -346,7 +347,7 @@ private fun RowScope.MeterTile(screen: DashScreen, selected: Boolean, live: Bool
             }
             Box(Modifier.width(6.dp))
             Text(
-                text = screen.meterName(),
+                text = if (screen == DashScreen.RALLY) "ラリー" else screen.meterName(),
                 color = AppColors.Ink,
                 fontFamily = AppFonts.Sans,
                 fontWeight = FontWeight.Medium,
@@ -358,7 +359,7 @@ private fun RowScope.MeterTile(screen: DashScreen, selected: Boolean, live: Bool
             if (live) {
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "表示中",
+                    text = "●",
                     color = AppColors.Green,
                     fontFamily = AppFonts.Sans,
                     fontWeight = FontWeight.Medium,
@@ -389,6 +390,15 @@ internal fun MeterThumbnail(screen: DashScreen, modifier: Modifier = Modifier) {
         )
         when (screen) {
             DashScreen.MAP -> drawMapScreen(w, h)
+            DashScreen.HYBRID -> {
+                drawMapScreen(w * 0.66f, h)
+                drawRect(KoveColors.Void2, Offset(w * .66f, bezel), Size(w * .31f, h - 2 * bezel))
+                listOf("42.18", "127°", "3.25", "810").forEachIndexed { i, n ->
+                    drawText(measurer, n, Offset(w * .68f, h * (.06f + .22f * i)),
+                        TextStyle(fontFamily = KoveFonts.VT323, fontSize = (h * .15f).toSp(),
+                            color = if (i == 1) KoveColors.Yellow else KoveColors.MintBright))
+                }
+            }
             DashScreen.RALLY -> {
                 val hair = KoveColors.Hairline
                 val pad = w * 0.07f

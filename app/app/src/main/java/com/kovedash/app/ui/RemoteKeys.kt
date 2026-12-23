@@ -49,7 +49,7 @@ internal object RemoteKeys {
     fun prefs(ctx: Context) = ctx.getSharedPreferences("bt13", Context.MODE_PRIVATE)
 
     fun shortAction(ctx: Context, slot: Int, test: Boolean): Int {
-        val map = if (test) !rallyTest else AppHost.dashScreen.value == com.kovedash.app.DashScreen.MAP
+        val map = if (test) !rallyTest else AppHost.dashScreen.value != com.kovedash.app.DashScreen.RALLY
         val open = (if (test) demo else DashSwitches.menu.value).selected != null
         return prefs(ctx).getInt("action$slot", defaultRemoteAction(slot, map, open))
     }

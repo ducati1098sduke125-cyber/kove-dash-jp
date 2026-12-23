@@ -97,7 +97,7 @@ internal fun IdleOverlay(screen: com.kovedash.app.DashScreen) {
     val switchMenu by DashSwitches.menu.collectAsState()
     val reason = when {
         switchMenu.selected != null -> "メニュー操作中"
-        screen == com.kovedash.app.DashScreen.RALLY && !rally.gpsOk -> "GPS LOST"
+        screen != com.kovedash.app.DashScreen.MAP && !rally.gpsOk -> "GPS LOST"
         guidance || route != null -> "ナビ案内中"
         preview != null -> "ルート確認中"
         progress?.offCourse == true -> "コース逸脱"
@@ -172,7 +172,7 @@ internal fun IdleSettings() {
                 prefs.edit().putInt("limitKmh", limit).apply()
                 IdleVideos.revision.intValue++
             })
-        Text("設定速度以下が5秒続くと再生します。低速走行中は右下に縮小表示します。ミラーリングは停車時のみです。")
+        Text("設定速度以下が5秒続くと再生します。低速走行中は右下に縮小表示します。")
         Text("キャラクターの高さ　表示可能範囲の$percent%")
         Box(Modifier.fillMaxWidth().aspectRatio(2f).background(Color(0xff243144))) {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(44f / 320).background(Color.Black))

@@ -417,3 +417,14 @@ private val PART_NUM = 30.dp
 private val CAP_NUM = 84.dp
 
 private val STALE = Color(0xFF5A5A78)
+
+@Composable
+internal fun ColumnScope.HybridValue(label: String, unit: String, value: String, color: Color) {
+    Panel(Modifier.fillMaxWidth().weight(1f), 8.dp, 3.dp) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Label(label, size = 10.dp)
+            Label(unit, size = 10.dp)
+        }
+        OdoValue(value, tight(KoveFonts.VT323, 31.dp.asSp(), color), Modifier.fillMaxWidth().weight(1f))
+    }
+}
