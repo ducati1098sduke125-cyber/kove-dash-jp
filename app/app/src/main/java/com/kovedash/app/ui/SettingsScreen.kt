@@ -142,7 +142,7 @@ fun SettingsScreen(
             GroupLabel("走行ログ")
             RideControls()
 
-            GroupLabel("Bluetoothリモコン・BT13")
+            GroupLabel("Bluetoothリモコン（汎用）")
             RemoteSettings()
 
             GroupLabel("ハンドルスイッチ")

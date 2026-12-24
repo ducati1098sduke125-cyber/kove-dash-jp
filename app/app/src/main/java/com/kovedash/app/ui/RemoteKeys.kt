@@ -20,15 +20,21 @@ import com.kovedash.app.rally.RallyTripMeter
 import com.kovedash.app.service.ConnectionPhase
 
 internal object RemoteKeys {
-    val buttons = listOf("＋", "中央", "－")
+    val buttons = listOf("＋ / 拡大", "中央 / 決定", "－ / 縮小", "追加1", "追加2", "追加3")
     val choices = listOf("メニュー ▲", "メニュー・決定", "メニュー ▼", "戻る") +
-        MenuAction.entries.map { it.label }
+        MenuAction.entries.map { it.label } + "何もしない"
     private val keys = remoteSwitches
     private val accepted = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
         KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_HEADSETHOOK,
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER,
-        KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
+        KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+        KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_ENTER,
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_ESCAPE,
+        KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_CAMERA, KeyEvent.KEYCODE_MEDIA_STOP,
+        KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN) +
+        (KeyEvent.KEYCODE_BUTTON_1..KeyEvent.KEYCODE_BUTTON_16) +
+        (KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12)
     private val playback = setOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
         KeyEvent.KEYCODE_MEDIA_PAUSE)
     var waiting by mutableStateOf(-1)
@@ -55,12 +61,17 @@ internal object RemoteKeys {
     }
 
     fun dispatchMap(action: Int) {
+        if (action !in 0 until noRemoteAction()) return
         DashSwitches.press(keys.getOrElse(action) { SwitchKey.SET },
             MenuAction.entries.getOrNull(action - keys.size))
     }
 
     private fun execute(press: RemotePress, action: Int, long: Boolean) {
         val state = AppHost.state.value
+        if (action !in 0 until noRemoteAction()) {
+            if (state.showSettings && testing) status = "テスト　何もしない"
+            return
+        }
         if (state.showSettings && testing) {
             val (next, result) = testMenu(demo, action)
             demo = next
@@ -131,8 +142,11 @@ internal object RemoteKeys {
         held.remove(id)
         val device = e.device ?: return false
         if (isIntercom(device.name)) return false
-        val external = !device.isVirtual && (if (Build.VERSION.SDK_INT >= 29) device.isExternal
-            else device.name.contains("BT13", ignoreCase = true))
+        // Older Android has no public isExternal flag. Accept that device only in
+        // explicit learning or after registration, never based on a product name.
+        val known = buttons.indices.any { prefs(ctx).getString("key$it", null)?.startsWith(device.descriptor + "/") == true }
+        val learning = AppHost.state.value.showSettings && testing && waiting >= 0
+        val external = !device.isVirtual && (if (Build.VERSION.SDK_INT >= 29) device.isExternal else known || learning)
         val state = AppHost.state.value
         if (state.showSettings && testing && e.keyCode in accepted) {
             val source = if (external) device.name else "外部機器として識別不可"
@@ -171,7 +185,7 @@ internal object RemoteKeys {
                 IdleVideos.interrupt()
             }
             val rally = if (state.showSettings) rallyTest else DashSwitches.rallyInputAllowed()
-            if (rally && p.getBoolean("rallyOdo", true)) {
+            if (rally && p.getBoolean("rallyOdo", true) && slot in 0..2) {
                 val menu = if (state.showSettings) demo else DashSwitches.menu.value
                 held[id] = RemotePress(slot, e.downTime, state.showSettings, slot, -1,
                     rally = true, menuOpen = menu.selected != null)
@@ -241,7 +255,7 @@ private fun RemoteAssignments() {
                 r.status = "未受信。Bluetooth接続を確認してください。Androidが処理するキーは登録できません。"
             }
         }
-        Text("スマホとペアリング後、登録をタップして実物のボタンを押します。設定中は受信テスト、メーター転送中は操作になります。変更は自動保存されます。")
+        Text("メーカー指定なし。スマホとペアリングして、登録をタップし実物のボタンを押します。最大6ボタンの短押し・長押しを個別に学習できます。Androidが通知しない信号は登録できません。設定中は受信テストになります。")
         var rallyEnabled by remember { mutableStateOf(p.getBoolean("rallyOdo", true)) }
         var target by remember { mutableStateOf(r.target(ctx)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -260,7 +274,7 @@ private fun RemoteAssignments() {
         }
         if (rallyEnabled) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("BT13 互換モード（登録不要）", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                Text("メディアキー互換モード（任意）", Modifier.weight(1f), fontWeight = FontWeight.Bold)
                 Switch(checked = CompatRemote.enabled, onCheckedChange = {
                     r.cancel()
                     r.status = ""
@@ -278,7 +292,15 @@ private fun RemoteAssignments() {
                         p.edit().putBoolean("background", it).apply()
                     })
                 }
-                Text("本体の音量キーや他のイヤホンにも反応します。音楽アプリの操作に戻すには互換モードをOFFにしてください。")
+                var anonymous by remember { mutableStateOf(p.getBoolean("allowAnonymous", false)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("送信元不明の音量・曲送りも使用（非推奨）", Modifier.weight(1f))
+                    Switch(checked = anonymous, onCheckedChange = {
+                        anonymous = it; p.edit().putBoolean("allowAnonymous", it).apply()
+                        CompatRemote.clear()
+                    })
+                }
+                Text("通常は登録機器のみ。送信元不明の信号を許可すると、スマホや別のイヤホンの操作でもズーム／距離補正が起きる場合があります。送信元不明の中央操作は常に無効です。")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("車両の地図表示中も他アプリ使用時に受信", Modifier.weight(1f))
                     Switch(checked = CompatRemote.mapBackground, onCheckedChange = {
@@ -313,11 +335,11 @@ private fun RemoteAssignments() {
                     r.rallyTest = it
                 })
             }
-            if (CompatRemote.enabled) Text("互換モードの地図操作は固定です。下の個別割り当てを使う場合は互換モードをOFFにしてください。")
+            if (CompatRemote.enabled) Text("登録ボタンを優先します。未登録メディアキーの互換動作は、送信元不明を許可した場合のみ固定です。")
             else Text("下の通常割り当ては地図画面とODO補正OFF時に使用します。")
         }
         if (CompatRemote.enabled) {
-            Text("地図・ハイブリッドでは＋で拡大、－で縮小。送信元不明の再生・一時停止は画面切替に使いません。機器名のない音量操作はインカムでもズームする場合があります。")
+            Text("地図・ハイブリッドの登録ボタンは割当を優先。送信元不明を許可すると音量・曲送りのみ反応し、再生・一時停止は常に無視します。")
         } else Text("地図の初期設定は＋で拡大、－で縮小、中央でメニューです。メニュー中は＋／－で上下選択。変更済みの短押しは各ボタンの「初期設定に戻す」で復元できます。")
         Text("受信テスト（車両不要）　${r.received.ifEmpty { "未受信" }}")
         val selected = r.demo.selected
@@ -327,10 +349,11 @@ private fun RemoteAssignments() {
             }
         }
         if (!CompatRemote.enabled) Text("長押しを設定したボタンは、0.6秒以上押して離すと長押し、それより短ければ短押しです。中央が届かない場合は＋長押しに決定、－長押しに戻るを設定できます。")
-        if (r.waiting >= 0) Text("「${r.buttons[r.waiting.coerceIn(0,2)]}」を押してください")
+        if (r.waiting >= 0) Text("「${r.buttons[r.waiting.coerceIn(0,r.buttons.lastIndex)]}」を押してください")
         else if (r.status.isNotEmpty()) Text(r.status, color = AppColors.BluePressed)
         key(r.revision) {
             r.buttons.forEachIndexed { i, name ->
+                if (i >= 3) Text("追加ボタンは初期状態では操作なし。機能を選択してください。", color = AppColors.Ink2)
                 val label = p.getString("label$i", null)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(name, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)

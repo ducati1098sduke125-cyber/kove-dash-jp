@@ -97,3 +97,23 @@ class HybridControlsTest {
         for (slot in 0..2) assertEquals(slot,mapMediaAction(slot,true,true))
     }
 }
+
+class GenericRemoteTest {
+    @Test fun extraSlotsHaveNoDefaultAction() {
+        for (slot in 3..5) {
+            assertEquals(noRemoteAction(), defaultRemoteAction(slot))
+            assertEquals(noRemoteAction(), defaultRemoteAction(slot, false))
+            val menu = SwitchMenu(1)
+            assertEquals(menu to null, testMenu(menu, noRemoteAction()))
+        }
+    }
+    @Test fun anonymousIsExplicitAndNeverConfirms() {
+        assertFalse(allowMediaInput(false, 0, false))
+        assertTrue(allowMediaInput(false, 0, true))
+        assertTrue(allowMediaInput(false, 2, true))
+        assertFalse(allowMediaInput(false, 1, true))
+        assertTrue(allowMediaInput(true, 1, false))
+        assertTrue(isIntercom("CARDO PACKTALK"))
+        assertTrue(isIntercom("B+COM 7X"))
+    }
+}

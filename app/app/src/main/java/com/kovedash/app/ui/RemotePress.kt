@@ -14,8 +14,11 @@ internal data class RemotePress(
 
 internal val remoteSwitches = listOf(SwitchKey.UP, SwitchKey.SET, SwitchKey.DOWN, SwitchKey.BACK)
 
+internal fun noRemoteAction() = remoteSwitches.size + MenuAction.entries.size
+
 // Stored action indices stay stable. Only unset short presses follow the display.
 internal fun defaultRemoteAction(slot: Int, map: Boolean = true, menuOpen: Boolean = false): Int {
+    if (slot !in 0..2) return noRemoteAction()
     if (!map || menuOpen) return slot
     return when (slot) {
         0 -> remoteSwitches.size + MenuAction.IN.ordinal
@@ -24,7 +27,13 @@ internal fun defaultRemoteAction(slot: Int, map: Boolean = true, menuOpen: Boole
     }
 }
 
-internal fun isIntercom(name: String?) = name?.contains("SENA", ignoreCase = true) == true
+internal fun isIntercom(name: String?) = listOf("SENA", "B+COM", "BCOM", "CARDO", "MIDLAND",
+    "RESO PILOT", "DAYTONA DT").any { name?.contains(it, ignoreCase = true) == true }
+
+// Anonymous Android media events cannot be attributed to a remote. Require explicit opt-in
+// for movement only and never allow an anonymous confirm/reset.
+internal fun allowMediaInput(identified: Boolean, slot: Int, anonymousOptIn: Boolean) =
+    slot in 0..2 && (identified || (anonymousOptIn && slot != 1))
 
 // Android often removes the device identity from AVRCP. Such commands may zoom,
 // but an anonymous play/pause must never open or confirm a screen change.
@@ -42,6 +51,7 @@ internal fun zoomStep(zoom: Double, action: MenuAction): Double =
     }).coerceIn(1.0, 20.0)
 
 internal fun testMenu(menu: SwitchMenu, action: Int): Pair<SwitchMenu, MenuAction?> {
+    if (action !in 0 until noRemoteAction()) return menu to null
     val direct = MenuAction.entries.getOrNull(action - 4)
     if (direct != null) return SwitchMenu() to direct
     return menu.press(remoteSwitches[action], false)

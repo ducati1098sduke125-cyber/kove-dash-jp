@@ -69,7 +69,7 @@ internal object CompatRemote {
     }
 
     private fun input(ctx: Context, slot: Int, source: String, identified: Boolean = false) {
-        if (!allowed(ctx)) { clear(); return }
+        if (!allowed(ctx) || !allowMediaInput(identified, slot, RemoteKeys.prefs(ctx).getBoolean("allowAnonymous", false))) { clear(); return }
         val now = SystemClock.elapsedRealtime()
         if (lastSlot == slot && now - lastAt < 150) return
         lastSlot = slot
@@ -133,10 +133,11 @@ internal object CompatRemote {
         }
         val device = event.device
         val known = device != null && !device.isVirtual &&
-            (device.name.contains("BT13", ignoreCase = true) ||
-                RemoteKeys.buttons.indices.any { RemoteKeys.prefs(ctx).getString("key$it", null) == device.descriptor + "/" + event.keyCode })
-        if (mapSession && slot == 1 && !known) return false
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) input(ctx, slot, "キー", known)
+            RemoteKeys.buttons.indices.any { RemoteKeys.prefs(ctx).getString("key$it", null) == device.descriptor + "/" + event.keyCode }
+        // Identified events are routed through the usual independent button mapping.
+        if (known) return RemoteKeys.handle(ctx, event)
+        if (!allowMediaInput(false, slot, RemoteKeys.prefs(ctx).getBoolean("allowAnonymous", false))) return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) input(ctx, slot, "キー", false)
         return true
     }
 

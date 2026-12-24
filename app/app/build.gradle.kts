@@ -15,8 +15,8 @@ android {
         applicationId = "com.kovedash.app.preview800"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.3-800-preview1"
+        versionCode = 2
+        versionName = "1.3-800-preview2"
 
         // Mapbox public access token (pk.*) read from local.properties so we never
         // commit it. Exposed at runtime via BuildConfig.MAPBOX_PUBLIC_TOKEN.
