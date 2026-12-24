@@ -24,6 +24,7 @@ import com.kovedash.app.service.ConnectionPhase
 import com.kovedash.app.service.DashService
 import com.kovedash.app.service.DashState
 import com.kovedash.app.service.KoveSettings
+import com.kovedash.app.service.BikeProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,7 +61,7 @@ object AppHost {
         com.kovedash.app.net.NavigationHttp.connectivity =
             context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
         settings = KoveSettings(context.applicationContext).also { s ->
-            _state.update { it.copy(savedDashPassword = s.dashPassword, savedSsidPrefix = s.dashSsidPrefix, savedExactSsid = com.kovedash.app.net.vehicleSsid(s.dashExactSsid, s.dashSsidPrefix)) }
+            _state.update { it.copy(bikeProfile = s.bikeProfile, savedDashPassword = s.dashPassword, savedSsidPrefix = s.dashSsidPrefix, savedExactSsid = com.kovedash.app.net.vehicleSsid(s.dashExactSsid, s.dashSsidPrefix)) }
             Navigator.bindRouteOptions(s.routeOptions) { s.routeOptions = it }
             _dashScreen.value = s.dashScreen
             _dashView.value = s.mapView
@@ -90,17 +91,29 @@ object AppHost {
         _state.update { it.copy(showSettings = true) }
     }
 
+    fun savedProfileCredentials(profile: BikeProfile): Triple<String, String, String> {
+        val s = settings
+        return Triple(s?.passwordFor(profile).orEmpty(), s?.prefixFor(profile) ?: KoveSettings.DEFAULT_SSID_PREFIX, s?.exactFor(profile).orEmpty())
+    }
+
     fun closeSettings() {
         _state.update { it.copy(showSettings = false) }
     }
 
-    fun saveSettings(password: String, ssidPrefix: String, exact: String) {
+    fun saveSettings(password: String, ssidPrefix: String, exact: String, profile: BikeProfile) {
+        val s = settings ?: return
+        if (profile != s.bikeProfile && _state.value.phase != ConnectionPhase.IDLE) return
+        if (profile.experimental && _state.value.phase != ConnectionPhase.IDLE) return
+        if (profile.experimental && exact.isBlank()) return
+        if (profile != s.bikeProfile) s.bikeProfile = profile
+        if (s.dashExactSsid != exact.ifBlank { null }) s.dashMac = null
         settings?.dashExactSsid = exact.ifBlank { null }
         settings?.dashPassword = password
         settings?.dashSsidPrefix = ssidPrefix
         _state.update {
             it.copy(
                 showSettings = false,
+                bikeProfile = profile,
                 needsPassword = false,
                 savedDashPassword = password,
                 savedSsidPrefix = ssidPrefix,
@@ -139,6 +152,11 @@ object AppHost {
      * encoder stays off, so steady state is low power (Wi-Fi idle, no H.264).
      */
     fun connect() {
+        val s = settings ?: return
+        if (s.bikeProfile.experimental && s.dashExactSsid.isNullOrBlank()) {
+            _state.update { it.copy(showSettings = true, errorMessage = "800X RALLYは車両Wi-Fi名の完全入力が必要です") }
+            return
+        }
         _state.update { it.copy(phase = ConnectionPhase.JOINING_WIFI, errorMessage = null) }
         appContext?.let(DashService::startConnect)
     }
@@ -236,7 +254,7 @@ object AppHost {
         if (_state.value.phase != ConnectionPhase.IDLE) return false
         // The dash needs its Wi-Fi control channel to render widgets, so auto-connect brings
         // up the full control link (no video). Needs the saved Wi-Fi password.
-        if (settings?.dashPassword.isNullOrBlank()) return false
+        if (settings?.bikeProfile?.permitsAutoConnect() != true || settings?.dashPassword.isNullOrBlank()) return false
         connect()
         return true
     }
@@ -254,7 +272,13 @@ object AppHost {
     }
 
     fun disconnect() {
-        _state.update { DashState() }
+        val s = settings
+        _state.update { DashState(
+            bikeProfile = s?.bikeProfile ?: BikeProfile.RALLY_450,
+            savedDashPassword = s?.dashPassword,
+            savedSsidPrefix = s?.dashSsidPrefix ?: KoveSettings.DEFAULT_SSID_PREFIX,
+            savedExactSsid = s?.dashExactSsid,
+        ) }
         appContext?.let(DashService::stop)
     }
 

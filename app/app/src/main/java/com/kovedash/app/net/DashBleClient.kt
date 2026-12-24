@@ -123,7 +123,8 @@ class DashBleClient(
         private set
 
     @Suppress("MissingPermission")
-    suspend fun scanAndConnect(namePrefix: String = "CQKY_", knownMac: String? = null): Boolean {
+    suspend fun scanAndConnect(namePrefix: String = "CQKY_", knownMac: String? = null, requireExact: Boolean = false): Boolean {
+        if (requireExact && namePrefix.isBlank()) return false
         _state.value = State.CONNECTING
         val adapter = BluetoothAdapter.getDefaultAdapter() ?: run {
             _state.value = State.DISCONNECTED; return false
@@ -164,7 +165,7 @@ class DashBleClient(
             val cb = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
                     val name = result.device?.name ?: return
-                    if (!name.startsWith(namePrefix)) return
+                    if (if (requireExact) name != namePrefix else !name.startsWith(namePrefix)) return
                     val addr = result.device.address
                     val prev = seen[addr]
                     if (prev == null || result.rssi > prev.rssi) seen[addr] = result
@@ -253,7 +254,11 @@ class DashBleClient(
             }
 
             override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-                val svc = g.getService(SERVICE_UUID) ?: run {
+                val profile = com.kovedash.app.AppHost.state.value.bikeProfile
+                val svc = g.getService(SERVICE_UUID) ?: (if (profile.experimental)
+                    listOf("0000e0ff-3c17-d293-8e48-14fe2e4da213", "0000e0ff-3e17-d293-8e48-14fe2e4da212")
+                        .firstNotNullOfOrNull { g.getService(UUID.fromString(it)) }
+                    else null) ?: run {
                     if (cont.isActive) cont.resume(false); return
                 }
                 writeChar = svc.getCharacteristic(WRITE_UUID)
@@ -284,7 +289,7 @@ class DashBleClient(
                 // Without this, some Android BLE stacks silently truncate or drop writes
                 // that exceed the default. We hold the connect continuation open until
                 // onMtuChanged fires.
-                val mtuRequested = runCatching { g.requestMtu(247) }.getOrDefault(false)
+                val mtuRequested = runCatching { g.requestMtu(profile.mtu) }.getOrDefault(false)
                 if (!mtuRequested) {
                     Log.w(TAG, "requestMtu(247) returned false — resuming connect without MTU bump")
                     if (cont.isActive) cont.resume(true)

@@ -84,7 +84,8 @@ class DashService : Service() {
         scope.launch(Dispatchers.Main.immediate) { ParkedMirror.monitor(this@DashService) }
         wifi = DashWifi(applicationContext)
         ble = DashBleClient(applicationContext, scope)
-        tcp = DashTcpServer(scope)
+        settings = KoveSettings(applicationContext)
+        tcp = DashTcpServer(scope) { settings.bikeProfile }
         // Subscribe once, including when Wi-Fi joins an already active BLE session.
         scope.launch { collectBleNotifies() }
         scope.launch { collectInboundDeviceMessages() }
@@ -129,7 +130,6 @@ class DashService : Service() {
             }
         }
         probe = TelemetryProbe(ble, tcp, scope)
-        settings = KoveSettings(applicationContext)
         // GpsSource is owned by AppHost (app-process scoped) so the Map tab has fixes
         // before the service ever starts. No need to start it here.
         scope.launch { watchPhaseForNotification() }
@@ -669,7 +669,7 @@ class DashService : Service() {
         if (!mac.isNullOrBlank() && ble.reconnectAuto(mac, RECONNECT_AUTO_TIMEOUT_MS)) return true
         Log.i(TAG, "reconnect: autoConnect miss — falling back to scan")
         return kotlinx.coroutines.withTimeoutOrNull(15_000L) {
-            runCatching { ble.scanAndConnect(settings.dashSsidPrefix, settings.dashMac) }.getOrDefault(false)
+            runCatching { ble.scanAndConnect(settings.bikeProfile.scanName(settings.dashSsidPrefix, settings.dashExactSsid), settings.dashMac, settings.bikeProfile.experimental) }.getOrDefault(false)
         } ?: false
     }
 
@@ -980,6 +980,10 @@ class DashService : Service() {
 
         // 2. BLE carries everything after connect, so with the phone's Bluetooth off there's
         //    nothing to fall back to — say so instead of failing a scan.
+        if (settings.bikeProfile.experimental && settings.dashExactSsid.isNullOrBlank()) {
+            AppHost.updateState { it.copy(phase = ConnectionPhase.ERROR, errorMessage = "800X RALLYの車両Wi-Fi名を設定してください") }
+            return
+        }
         if (!isBluetoothEnabled()) {
             Log.w(TAG, "runConnect: Bluetooth is off")
             AppHost.updateState {
@@ -1011,7 +1015,7 @@ class DashService : Service() {
         // where the GATT link survived). Otherwise do the full scan + connect + handshake.
         if (ble.connectionState.value != DashBleClient.State.CONNECTED) {
             AppHost.updateState { it.copy(phase = ConnectionPhase.BLE_HANDSHAKE, bleLink = LinkStatus.CONNECTING) }
-            val connected = runCatching { ble.scanAndConnect(settings.dashSsidPrefix, settings.dashMac) }.onFailure {
+            val connected = runCatching { ble.scanAndConnect(settings.bikeProfile.scanName(settings.dashSsidPrefix, settings.dashExactSsid), settings.dashMac, settings.bikeProfile.experimental) }.onFailure {
                 Log.e(TAG, "BLE scanAndConnect threw", it)
             }.getOrDefault(false)
             if (!connected) {
@@ -1210,7 +1214,7 @@ class DashService : Service() {
     private suspend fun sendDevice17818Heartbeat() {
         while (true) {
             delay(2000)
-            if (tcp.hasDeviceClient()) {
+            if (tcp.hasDeviceClient() && !settings.bikeProfile.experimental) {
                 tcp.writeDevice(DashMessages.HEARTBEAT_17818)
             }
         }
@@ -1364,6 +1368,7 @@ class DashService : Service() {
     }
 
     private fun runProject() {
+        if (settings.bikeProfile.experimental) { runProjectLive(); return }
         acquireProjectionWakeLock()
         AppHost.updateState { it.copy(phase = ConnectionPhase.PROJECTING, projectionWaitingForUp = true) }
         projection.start()
@@ -1376,6 +1381,10 @@ class DashService : Service() {
      * 15456 listener is free (both paths bind the same port).
      */
     private suspend fun runProjectAsset(asset: String) {
+        if (settings.bikeProfile.experimental) {
+            AppHost.updateState { it.copy(errorMessage = "800X試作では固定サイズのデモ動画は無効です") }
+            return
+        }
         Log.i(TAG, "easter egg: triggered (asset='$asset')")
         // GATE #1 — the dash dials US on 15456, so there must be a live link. No dash → don't open
         // a listener that can only time out and black the screen for nothing.
@@ -1520,7 +1529,8 @@ class DashService : Service() {
         // the listen socket synchronously, so liveProjection.start() can re-bind immediately.
         runCatching { projection.stop() }
         AppHost.updateState { it.copy(liveMode = true, projectionWaitingForUp = true) }
-        liveProjection.start()
+        val profile = settings.bikeProfile
+        liveProjection.start(width = profile.width, height = profile.height)
     }
 
     private fun armProjection() = runProjectLive()

@@ -223,7 +223,7 @@ class LiveProjectionSession(
                 runCatching {
                     mediaProjection.createVirtualDisplay(
                         "KoveDash",
-                        width, height, 320,
+                        width, height, width / 4,
                         DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
                             DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,
                         surf,
@@ -239,7 +239,7 @@ class LiveProjectionSession(
                 runCatching {
                     dm.createVirtualDisplay(
                         "KoveDash",
-                        width, height, 320,
+                        width, height, width / 4,
                         surf,
                         DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
                             DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,

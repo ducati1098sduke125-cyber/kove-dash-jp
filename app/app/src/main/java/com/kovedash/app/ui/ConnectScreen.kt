@@ -821,7 +821,7 @@ private fun headlineFor(state: DashState): String = when (state.phase) {
 }
 
 private fun subtitleFor(state: DashState, screen: DashScreen): String = when (state.phase) {
-    ConnectionPhase.IDLE -> "K450 Rally"
+    ConnectionPhase.IDLE -> state.bikeProfile.label
     ConnectionPhase.JOINING_WIFI -> "ダッシュの Wi-Fi に接続しています"
     ConnectionPhase.WIFI_READY -> "Wi-Fi に接続しました"
     ConnectionPhase.BLE_HANDSHAKE -> "Bluetooth で接続しています"
@@ -830,7 +830,7 @@ private fun subtitleFor(state: DashState, screen: DashScreen): String = when (st
     ConnectionPhase.DEVICE_DIALED, ConnectionPhase.READY -> when {
         state.needsWifiActivation && state.wifiLink == LinkStatus.CONNECTING -> "Wi-Fi で一度だけ接続しています"
         state.needsWifiActivation -> "Bluetooth で接続しました"
-        state.liveMode -> "メーターに表示するには、メーターの「UP」ボタンを約2秒間押し続けてください"
+        state.liveMode -> state.bikeProfile.projectionHint
         else -> "メーターは標準画面（速度・天気・ナビ）"
     }
     ConnectionPhase.PROJECTING -> "${screen.meterName()}をメーターに表示しています"

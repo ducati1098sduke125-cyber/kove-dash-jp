@@ -59,6 +59,7 @@ data class DashState(
     val reconnectAttempt: Int = 0,
     val batteryLevel: Int? = null,
     val showSettings: Boolean = false,
+    val bikeProfile: BikeProfile = BikeProfile.RALLY_450,
     val savedDashPassword: String? = null,
     val savedExactSsid: String? = null,
     val savedSsidPrefix: String = "CQKY_",

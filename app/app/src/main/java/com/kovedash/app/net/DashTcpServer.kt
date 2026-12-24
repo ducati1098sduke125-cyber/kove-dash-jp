@@ -26,7 +26,9 @@ import java.util.concurrent.atomic.AtomicReference
  * 15456 (projection) lives in ProjectionSession to keep video framing out of the
  * device/heartbeat path.
  */
-class DashTcpServer(private val scope: CoroutineScope) {
+class DashTcpServer(private val scope: CoroutineScope,
+    private val profile: () -> com.kovedash.app.service.BikeProfile = { com.kovedash.app.service.BikeProfile.RALLY_450 }) {
+    private val deviceWriteLock = Any()
 
     private val _inbound = MutableSharedFlow<InboundDeviceMessage>(extraBufferCapacity = 64)
     val inbound: SharedFlow<InboundDeviceMessage> = _inbound
@@ -70,7 +72,7 @@ class DashTcpServer(private val scope: CoroutineScope) {
         val s = deviceSocket.get() ?: return
         withContext(Dispatchers.IO) {
             runCatching {
-                s.getOutputStream().apply { write(payload); flush() }
+                synchronized(deviceWriteLock) { s.getOutputStream().apply { write(payload); flush() } }
             }
         }
     }
@@ -146,6 +148,10 @@ class DashTcpServer(private val scope: CoroutineScope) {
                 ((header[3].toInt() and 0xFF) shl 16) or
                 ((header[4].toInt() and 0xFF) shl 8) or
                 (header[5].toInt() and 0xFF)
+            if (profile().echoControlHeartbeat(t, s, len)) {
+                synchronized(deviceWriteLock) { output.write(header); output.flush() }
+                continue
+            }
             if (t == 0xEE && s == 0xFD) {
                 // It's actually a JSON envelope; len is the JSON body length.
                 if (len < 0 || len > MAX_JSON_BODY) return
@@ -189,7 +195,7 @@ class DashTcpServer(private val scope: CoroutineScope) {
                     output.flush()
                 }.isSuccess
                 if (!ok) return@launch
-                delay(450L)
+                delay(if (profile().experimental) 200L else 450L)
             }
         }
         try {

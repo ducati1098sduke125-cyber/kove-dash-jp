@@ -16,31 +16,39 @@ class KoveSettings(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
+    var bikeProfile: BikeProfile
+        get() = BikeProfile.saved(prefs.getString("bike_profile", null))
+        set(value) = prefs.edit().putString("bike_profile", value.name).apply()
+
+    fun passwordFor(profile: BikeProfile) = prefs.getString(profile.credentialKey(KEY_DASH_PASSWORD), null)
+    fun prefixFor(profile: BikeProfile) = prefs.getString(profile.credentialKey(KEY_DASH_SSID_PREFIX), DEFAULT_SSID_PREFIX) ?: DEFAULT_SSID_PREFIX
+    fun exactFor(profile: BikeProfile) = prefs.getString(profile.credentialKey(KEY_DASH_EXACT_SSID), null)
+
     var mapView: DashView
         get() = DashView.saved(prefs.getString("map_view", null))
         set(value) = prefs.edit().putString("map_view", value.name).apply()
 
     var dashPassword: String?
-        get() = prefs.getString(KEY_DASH_PASSWORD, null)
-        set(value) = prefs.edit().putString(KEY_DASH_PASSWORD, value).apply()
+        get() = prefs.getString(bikeProfile.credentialKey(KEY_DASH_PASSWORD), null)
+        set(value) = prefs.edit().putString(bikeProfile.credentialKey(KEY_DASH_PASSWORD), value).apply()
 
     var dashSsidPrefix: String
-        get() = prefs.getString(KEY_DASH_SSID_PREFIX, DEFAULT_SSID_PREFIX) ?: DEFAULT_SSID_PREFIX
-        set(value) = prefs.edit().putString(KEY_DASH_SSID_PREFIX, value).apply()
+        get() = prefs.getString(bikeProfile.credentialKey(KEY_DASH_SSID_PREFIX), DEFAULT_SSID_PREFIX) ?: DEFAULT_SSID_PREFIX
+        set(value) = prefs.edit().putString(bikeProfile.credentialKey(KEY_DASH_SSID_PREFIX), value).apply()
 
     // The exact dash SSID (e.g. "CQKY_XXXXXXXXX"), learned on first successful connect.
     // Needed for the WifiNetworkSuggestion auto-join (suggestions require an exact SSID,
     // not a prefix).
     var dashExactSsid: String?
-        get() = prefs.getString(KEY_DASH_EXACT_SSID, null)
-        set(value) = prefs.edit().putString(KEY_DASH_EXACT_SSID, value).apply()
+        get() = prefs.getString(bikeProfile.credentialKey(KEY_DASH_EXACT_SSID), null)
+        set(value) = prefs.edit().putString(bikeProfile.credentialKey(KEY_DASH_EXACT_SSID), value).apply()
 
     // The dash's BLE MAC (e.g. "D8:02:F7:D6:80:0D"), learned on first successful connect.
     // Lets us connect DIRECTLY (getRemoteDevice + connectGatt) without scanning — immune to
     // Android BLE scan throttling and to the dash not advertising when it's mid-reconnect.
     var dashMac: String?
-        get() = prefs.getString(KEY_DASH_MAC, null)
-        set(value) = prefs.edit().putString(KEY_DASH_MAC, value).apply()
+        get() = prefs.getString(bikeProfile.credentialKey(KEY_DASH_MAC), null)
+        set(value) = prefs.edit().putString(bikeProfile.credentialKey(KEY_DASH_MAC), value).apply()
 
     // Route options (avoid highways / tolls / ferries). All false = use everything.
     var routeOptions: MapboxDirections.Options

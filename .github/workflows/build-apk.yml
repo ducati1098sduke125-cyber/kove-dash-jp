@@ -1,6 +1,8 @@
 name: Build KoveDash JP APK
 
 on:
+  push:
+    branches: ['prototype/800x-rally']
   workflow_dispatch:
     inputs:
       publish:
@@ -43,7 +45,7 @@ jobs:
         working-directory: app
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
 
       - name: Sign APK
         env:
@@ -73,7 +75,7 @@ jobs:
         with:
           name: KoveDash-JP
           path: signed-apk/KoveDash-JP.apk
-          retention-days: 1
+          retention-days: 14
 
   publish:
     if: inputs.publish && github.ref == 'refs/heads/develop'

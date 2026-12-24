@@ -35,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kovedash.app.service.ConnectionPhase
+import com.kovedash.app.service.BikeProfile
+import com.kovedash.app.AppHost
 import com.kovedash.app.service.DashState
 import com.kovedash.app.ui.components.AppButton
 import com.kovedash.app.ui.components.ButtonTone
@@ -51,10 +53,11 @@ import com.kovedash.app.ui.theme.AppFonts
 @Composable
 fun SettingsScreen(
     state: DashState,
-    onSave: (password: String, ssidPrefix: String, exact: String) -> Unit,
+    onSave: (password: String, ssidPrefix: String, exact: String, profile: BikeProfile) -> Unit,
     onBack: () -> Unit,
     onRunProbeSweep: () -> Unit,
 ) {
+    var profile by remember { mutableStateOf(state.bikeProfile) }
     var password by remember { mutableStateOf(state.savedDashPassword ?: "") }
     var exact by remember { mutableStateOf(state.savedExactSsid.orEmpty()) }
     var ssidPrefix by remember { mutableStateOf(state.savedSsidPrefix) }
@@ -94,6 +97,25 @@ fun SettingsScreen(
         }
 
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            GroupLabel("車種（切替は切断中のみ）")
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BikeProfile.entries.forEach { option ->
+                    AppButton(label = option.label, tone = ButtonTone.Outline,
+                        enabled = state.phase == ConnectionPhase.IDLE,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            profile = option
+                            val saved = AppHost.savedProfileCredentials(option)
+                            password = saved.first
+                            ssidPrefix = saved.second
+                            exact = saved.third
+                        })
+                }
+            }
+            Text("選択中：${profile.label}  ${profile.width}×${profile.height}",
+                modifier = Modifier.padding(horizontal = 16.dp), color = AppColors.Ink)
+            if (profile.experimental) Text("実車未検証。停車して試してください。車両Wi-Fi名を完全入力し、接続ボタンから開始します。",
+                modifier = Modifier.padding(horizontal = 16.dp), color = AppColors.Ink2)
             GroupLabel("接続")
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -150,8 +172,8 @@ fun SettingsScreen(
             )
             AppButton(
                 label = "保存",
-                onClick = { onSave(password, ssidPrefix.trim(), exact.trim()) },
-                enabled = password.isNotBlank() && ssidPrefix.isNotBlank() && (exact.isBlank() || exact.trim().startsWith(ssidPrefix.trim())),
+                onClick = { onSave(password, ssidPrefix.trim(), exact.trim(), profile) },
+                enabled = (!profile.experimental || state.phase == ConnectionPhase.IDLE) && password.isNotBlank() && ssidPrefix.isNotBlank() && (!profile.experimental || exact.isNotBlank()) && (exact.isBlank() || exact.trim().startsWith(ssidPrefix.trim())),
                 modifier = Modifier.weight(1f),
             )
         }

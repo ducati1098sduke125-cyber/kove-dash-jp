@@ -42,7 +42,7 @@ private var firstProjection = true
  */
 @Composable
 fun DashContent() {
-    var opening by remember { mutableStateOf(firstProjection.also { firstProjection = false }) }
+    var opening by remember { mutableStateOf(firstProjection.also { firstProjection = false } && !AppHost.state.value.bikeProfile.experimental) }
     if (opening) {
         val fix by AppHost.gps.collectAsState()
         if ((fix?.speedMps ?: 0.0) < 1.0) {
@@ -103,7 +103,7 @@ fun DashContent() {
                     GoogleMapLayer(destination, Modifier.matchParentSize().padding(
                         top = 44.dp, bottom = if (track == null) 60.dp else 92.dp))
                 } else {
-                    Box(Modifier.fillMaxSize().padding(end = if (screen == DashScreen.HYBRID) HYBRID_PANEL else 0.dp)) { IdleOverlay(screen) }
+                    if (!state.bikeProfile.experimental) Box(Modifier.fillMaxSize().padding(end = if (screen == DashScreen.HYBRID) HYBRID_PANEL else 0.dp)) { IdleOverlay(screen) }
                 }
                 if (external && guidance && destination == null && menu.selected == null && state.notificationAccessGranted) {
                     googleTurn?.let { GoogleTurn(it.turnLabel(), Modifier.align(Alignment.TopCenter).padding(top = 44.dp, end = if (screen == DashScreen.HYBRID) HYBRID_PANEL else 0.dp)) }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">KoveDash</string>
+    <string name="app_name">KoveDash 800 試作</string>
     <string name="rally_key_description">受信を有効にした車両の地図・ラリー画面で他アプリ使用中に音量・再生・曲送りキーを地図・距離操作に使います。キーの記録や送信、画面内容の取得は行いません。</string>
 </resources>
