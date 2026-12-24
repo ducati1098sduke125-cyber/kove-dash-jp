@@ -3,6 +3,9 @@ name: Build KoveDash JP APK
 on:
   push:
     branches: ['prototype/800x-rally']
+    paths-ignore:
+      - '.github/workflows/publish-800x-v04.yml'
+      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 
 permissions:

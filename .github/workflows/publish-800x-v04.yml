@@ -1,0 +1,32 @@
+name: Publish approved KoveDash 800X v0.4
+on:
+  push:
+    branches: ['prototype/800x-rally']
+    paths: ['.github/workflows/publish-800x-v04.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: KoveDash-800X-Universal
+          run-id: 51618289283
+          github-token: ${{ github.token }}
+      - name: Check exact previously tested APK and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo '65ec863b39c029a684d534d17cdf0a7ad661c0da1f2d0430dd60e1d35d244c1e  KoveDash_800X_RALLY_universal.apk' | sha256sum -c -
+          mv KoveDash_800X_RALLY_universal.apk KoveDash_800X_RALLY_v0.4_Universal.apk
+          if gh release view 800x-v0.4 --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite.'; exit 1
+          fi
+          gh release create 800x-v0.4 --repo "$GH_REPO" --target 773715730a438c40348f05788a539ae5e9ecae57 --prerelease --latest=false \
+            --title 'KoveDash 800X RALLY v0.4 Universal Android (試作)' \
+            --notes '署名済み汎用Android試作版。450 RALLY既存アプリとは別のパッケージです。800X RALLYの実機動作は未確認です。停車した状態で接続・画面・リモコンを確認してください。' \
+            KoveDash_800X_RALLY_v0.4_Universal.apk
