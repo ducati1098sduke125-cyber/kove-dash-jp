@@ -15,8 +15,10 @@ android {
         applicationId = "com.kovedash.app.preview800"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.3-800-preview2"
+        // Galaxy / contemporary ARM64 Android: do not bundle x86 or ARM32 emulator libraries.
+        ndk { abiFilters += listOf("arm64-v8a") }
+        versionCode = 3
+        versionName = "1.3-800X-preview3-arm64"
 
         // Mapbox public access token (pk.*) read from local.properties so we never
         // commit it. Exposed at runtime via BuildConfig.MAPBOX_PUBLIC_TOKEN.
