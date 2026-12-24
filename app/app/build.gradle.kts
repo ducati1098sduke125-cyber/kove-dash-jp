@@ -15,10 +15,8 @@ android {
         applicationId = "com.kovedash.app.preview800"
         minSdk = 26
         targetSdk = 35
-        // Galaxy / contemporary ARM64 Android: do not bundle x86 or ARM32 emulator libraries.
-        ndk { abiFilters += listOf("arm64-v8a") }
-        versionCode = 3
-        versionName = "1.3-800X-preview3-arm64"
+        versionCode = 4
+        versionName = "1.3-800X-preview4"
 
         // Mapbox public access token (pk.*) read from local.properties so we never
         // commit it. Exposed at runtime via BuildConfig.MAPBOX_PUBLIC_TOKEN.
@@ -56,7 +54,19 @@ android {
         buildConfig = true
     }
 
+    // One universal APK plus per-ABI copies; all install the same app and preserve features.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     packaging {
+        // Compressed native libraries shrink universal download size; Android extracts them at install.
+        jniLibs.useLegacyPackaging = true
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }

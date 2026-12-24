@@ -4,11 +4,6 @@ on:
   push:
     branches: ['prototype/800x-rally']
   workflow_dispatch:
-    inputs:
-      publish:
-        description: "署名済みAPKを一般公開する（developのみ）"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -59,43 +54,51 @@ jobs:
 
           mkdir -p signed-apk
 
-          "$APKSIGNER" sign \
-            --ks "$RUNNER_TEMP/kovedash-release.jks" \
-            --ks-type PKCS12 \
-            --ks-key-alias kovedash \
-            --ks-pass env:KEYSTORE_PASSWORD \
-            --key-pass env:KEYSTORE_PASSWORD \
-            --out signed-apk/KoveDash-JP.apk \
-            app/app/build/outputs/apk/debug/app-debug.apk
+          for abi in universal arm64-v8a armeabi-v7a x86 x86_64; do
+            source="app/app/build/outputs/apk/debug/app-${abi}-debug.apk"
+            test -f "$source"
+            target="signed-apk/KoveDash_800X_RALLY_${abi}.apk"
+            "$APKSIGNER" sign \
+              --ks "$RUNNER_TEMP/kovedash-release.jks" \
+              --ks-type PKCS12 \
+              --ks-key-alias kovedash \
+              --ks-pass env:KEYSTORE_PASSWORD \
+              --key-pass env:KEYSTORE_PASSWORD \
+              --out "$target" "$source"
+            "$APKSIGNER" verify --verbose "$target"
+          done
 
-          "$APKSIGNER" verify --verbose signed-apk/KoveDash-JP.apk
-
-      - name: Upload APK
+      - name: Upload universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: KoveDash-JP
-          path: signed-apk/KoveDash-JP.apk
+          name: KoveDash-800X-Universal
+          path: signed-apk/KoveDash_800X_RALLY_universal.apk
           retention-days: 14
 
-  publish:
-    if: inputs.publish && github.ref == 'refs/heads/develop'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
+      - name: Upload ARM64 APK
+        uses: actions/upload-artifact@v4
         with:
-          name: KoveDash-JP
-      - name: Publish signed APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          sha256sum KoveDash-JP.apk
-          gh release create "develop-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" \
-            --target "$GITHUB_SHA" --latest \
-            --title "KoveDash JP 610EDITION #${GITHUB_RUN_NUMBER}" \
-            --notes 'Android用の署名済みテスト版です。KoveDash-JP.apk をダウンロードしてください。操作確認は安全に駐車して行ってください。' \
-            KoveDash-JP.apk
+          name: KoveDash-800X-arm64
+          path: signed-apk/KoveDash_800X_RALLY_arm64-v8a.apk
+          retention-days: 14
+
+      - name: Upload ARM32 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: KoveDash-800X-arm32
+          path: signed-apk/KoveDash_800X_RALLY_armeabi-v7a.apk
+          retention-days: 14
+
+      - name: Upload x86 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: KoveDash-800X-x86
+          path: signed-apk/KoveDash_800X_RALLY_x86.apk
+          retention-days: 14
+
+      - name: Upload x86_64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: KoveDash-800X-x86_64
+          path: signed-apk/KoveDash_800X_RALLY_x86_64.apk
+          retention-days: 14
