@@ -80,3 +80,52 @@ internal fun MapShareButton(free: Boolean) {
         },
         dismissButton = { TextButton(onClick = { dialog = false }) { Text("取消", color = ink) } })
 }
+
+// Android's capture picker is user-controlled. Never infer the selected package
+// from the installed app or from an earlier launch.
+@Composable
+internal fun HeadunitControl() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val active by ParkedMirror.active.collectAsState()
+    val ready by ParkedMirror.mapReady.collectAsState()
+    var show by remember { mutableStateOf(false) }
+    if (active != null) {
+        AppButton(label = "アプリ共有を終了", tone = ButtonTone.Danger,
+            modifier = Modifier.fillMaxWidth(), onClick = ParkedMirror::stop)
+        return
+    }
+    TextButton(onClick = { show = true }, modifier = Modifier.fillMaxWidth()) {
+        Text("Android Auto を試す（停車中）", color = com.kovedash.app.ui.theme.AppColors.BluePressed)
+    }
+    if (!show) return
+    val ink = androidx.compose.ui.graphics.Color(0xFF202124)
+    val blue = androidx.compose.ui.graphics.Color(0xFF1254AB)
+    val launch = context.packageManager.getLaunchIntentForPackage("com.andrerinas.headunitrevived")
+    val enabled = ready && launch != null
+    AlertDialog(
+        onDismissRequest = { show = false },
+        containerColor = androidx.compose.ui.graphics.Color.White,
+        title = { Text("Open Headunit で試す", color = ink) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("安全に駐車して操作してください。\n\n① Android Auto 設定の「バージョン」を10回タップし、開発者向け設定を有効化。右上の︙からヘッドユニット サーバーを起動します。\n\n② Open Headunit の Self-Mode で地図を表示し、最近使ったアプリからここに戻ります。", color = ink)
+                TextButton(onClick = {
+                    val intent = launch ?: android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://github.com/andreknieriem/open-headunit/releases/tag/v.4.2.2"))
+                    runCatching { context.startActivity(intent) }.onFailure {
+                        android.widget.Toast.makeText(context, "アプリを開けませんでした", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }) { Text(if (launch == null) "配布ページを開く（別途インストール）" else "Open Headunit を開く", color = blue) }
+                Text("③ 共有画面で「1つのアプリ」→「Open Headunit」を選択。画面全体しか選べない場合はキャンセルしてください。共有先は自動判別できません。\n\n発進・速度不明・画面ロックで終了します。", color = ink)
+                if (!ready) Text("\nKoveDash の案内と GPX を終了し、GPS で停車を5秒確認すると共有できます。", color = blue)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = enabled, onClick = {
+                show = false
+                AppHost.requestMirror(mapShare = true)
+            }) { Text("共有画面へ", color = if (enabled) blue else androidx.compose.ui.graphics.Color.DarkGray) }
+        },
+        dismissButton = { TextButton(onClick = { show = false }) { Text("閉じる", color = ink) } }
+    )
+}

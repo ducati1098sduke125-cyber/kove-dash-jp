@@ -420,6 +420,9 @@ private fun ConnectionSheet(
                         onSelect = AppHost::setDashScreen,
                     )
                     if (state.phase == ConnectionPhase.PROJECTING) {
+                        if (dashScreen == DashScreen.MAP && android.os.Build.VERSION.SDK_INT >= 34) {
+                            HeadunitControl()
+                        }
                         val idle by IdleVideos.status.collectAsState()
                         Text("停車・低速アニメーション　$idle", color = AppColors.Ink2, fontSize = 12.sp)
                     }

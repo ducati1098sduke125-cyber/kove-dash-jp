@@ -35,6 +35,7 @@
     <uses-feature android:name="android.hardware.wifi" android:required="true" />
 
     <queries>
+        <package android:name="com.andrerinas.headunitrevived" />
         <package android:name="com.google.android.apps.maps" />
     </queries>
 
